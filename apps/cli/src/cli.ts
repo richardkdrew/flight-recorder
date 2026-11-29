@@ -454,13 +454,13 @@ function firstLine(text: string): string {
   return oneLine(line).trim().slice(0, 300);
 }
 
-/** What the filter found, naming only a change's or a project's own name, never a path or an address. */
+/** What the filter found, naming only a change's or a project's own name in full (AC20), never a path or an address. */
 function privateDetailText(detail: PrivateDetail): string {
   switch (detail.kind) {
     case "change":
-      return `it names ${shortId(detail.name)}`;
+      return `it names ${oneLine(detail.name)}`;
     case "project":
-      return `it holds private detail: the project ${shortId(detail.name)}`;
+      return `it holds private detail: the project ${oneLine(detail.name)}`;
     case "path":
       return "it holds private detail: a path";
     case "email":

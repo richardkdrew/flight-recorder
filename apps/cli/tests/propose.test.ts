@@ -598,6 +598,32 @@ describe("flight propose", () => {
     expect(run.stdout).not.toContain("opened: ");
   });
 
+  test("a withheld proposal names a project longer than 80 characters in full, on one line", async () => {
+    const long = `${"long-project-name-".repeat(6)}end`;
+    expect(long.length).toBeGreaterThan(80);
+    const events = [
+      ...EVENTS,
+      event("e0002", {
+        time: "2026-09-02T09:00:00+00:00",
+        type: "orc.command.finished.v1",
+        project: `/Users/someone/Old/${long}`,
+        change: "older-work",
+        delivery: hex32("d1"),
+        data: { command: "build", seconds: 60, outcome: "succeeded" },
+      }),
+    ];
+    const run = await flightPropose({
+      argv: ["propose", "--log", makeLog(events)],
+      replies: [RETRO, reply({ change: `Have orc warn ${long} builds.` })],
+    });
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain(
+      `proposal withheld: it holds private detail: the project ${long}\n`,
+    );
+    expect(run.stdout).not.toContain("## Proposal");
+    expect(run.runs).toHaveLength(0);
+  });
+
   test("a proposal reply that does not come in time stops after the retro", async () => {
     const model = replay([RETRO, HANG]);
     const stderr = sink();

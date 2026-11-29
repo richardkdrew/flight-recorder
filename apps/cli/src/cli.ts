@@ -105,7 +105,8 @@ export function clean(text: string): string {
   return text.replace(CONTROL, "");
 }
 
-const oneLine = (text: string): string => clean(text).replace(/\s*\n\s*/g, " ");
+// Text from outside the program on one line: every run of whitespace, tabs and newlines included, becomes one space.
+const oneLine = (text: string): string => clean(text).replace(/\s+/g, " ");
 
 export async function runCli(
   argv: readonly string[],

@@ -23,7 +23,17 @@ export interface RenderedProposal {
   readonly body: string;
 }
 
+/**
+ * The proposal's title as plain text for `gh --title`: every run of whitespace, tabs and newlines included,
+ * becomes one space, then the other control characters are removed, so no tab or control character reaches
+ * the issue and words a tab separated stay apart.
+ */
+export function issueTitle(text: string): string {
+  return oneLine(text.replace(/\s+/g, " "));
+}
+
 export function renderProposal(proposal: Proposal): RenderedProposal {
+  const title = issueTitle(proposal.title);
   const d = proposal.drafted;
   const counts = `${plural(proposal.changes, "change", "changes")}, ${plural(proposal.events, "event", "events")}`;
   const body = [
@@ -36,8 +46,8 @@ export function renderProposal(proposal: Proposal): RenderedProposal {
     `Drafted by Flight Recorder (${code(d.model)}, prompt ${code(d.promptHash.slice(0, 12))}) from a retro of ${plural(d.changes, "change", "changes")} accepted ${day(d.firstAccepted)} to ${day(d.lastAccepted)}; the ids are events in the factory's log.`,
   ].join("\n");
   return {
-    markdown: `## Proposal: ${markdownText(proposal.title)}\n\n${body}\n`,
-    title: oneLine(proposal.title),
+    markdown: `## Proposal: ${markdownText(title)}\n\n${body}\n`,
+    title,
     body,
   };
 }

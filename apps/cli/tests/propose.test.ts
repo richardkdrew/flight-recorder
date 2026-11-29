@@ -449,6 +449,19 @@ describe("renderProposal", () => {
     expect(renderProposal(proposal).title).toBe("Stop **bold** waits");
   });
 
+  test("a tab in the title becomes a space, in the issue's title and the printed heading alike", () => {
+    const tabbed = {
+      ...proposal,
+      title: "Stop\twaits \t\tfor\u0007 the\u000bowner\t",
+    };
+    const { title, markdown } = renderProposal(tabbed);
+    expect(title).toBe("Stop waits for the owner");
+    expect(title).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
+    expect(markdown.split("\n")[0]).toBe(
+      "## Proposal: Stop waits for the owner",
+    );
+  });
+
   test("the issue's body is the section without its heading and the blank lines around it", () => {
     const { markdown, body } = renderProposal(proposal);
     expect(body).toBe(markdown.split("\n").slice(2).join("\n").trimEnd());
@@ -555,6 +568,22 @@ describe("flight propose", () => {
       /^The problem: [^]*the factory's log\.$/,
     );
     expect(run.stdout).toContain("opened: https://example.com/issues/1\n");
+  });
+
+  test("a title with a standalone tab reaches gh --title with a space in its place (AC23)", async () => {
+    const run = await flightPropose({
+      replies: [
+        RETRO,
+        finalReply({ ...GOOD, title: "Tell the owner\twhen a run stops" }),
+      ],
+    });
+    expect(run.code).toBe(0);
+    const args = run.runs[0]?.args ?? [];
+    const title = args[args.indexOf("--title") + 1];
+    expect(title).toBe("Tell the owner when a run stops");
+    expect(run.stdout).toContain(
+      "## Proposal: Tell the owner when a run stops\n",
+    );
   });
 
   test("Ctrl-C while it asks opens nothing, says 'stopped: cancelled' and exits 130", async () => {

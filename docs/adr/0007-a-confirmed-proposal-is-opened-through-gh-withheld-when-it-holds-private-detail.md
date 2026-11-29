@@ -2,7 +2,6 @@
 
 Status: proposed
 Date: 2026-11-28
-Supersedes: 0005, 0006
 
 ## Context
 
@@ -11,10 +10,6 @@ Until now Flight Recorder wrote nothing anywhere: `docs/ARCHITECTURE.md` says it
 An issue is a write to GitHub.
 The repository is private today, but the owner treats it as public because it may go public later, so an issue may publish text a model wrote from the owner's private log, which names private projects and holds the owner's own friction notes, where paths and addresses can appear.
 `AGENT-APPS.md` asks for an ADR for anything that changes something, and for a filter on anything the app publishes.
-
-ADR 0005 withheld a proposal only when it named a covered change or a covered project.
-The owner asked for a wider filter: any project in the log, not only the covered ones, filesystem paths and email addresses.
-This ADR is ADR 0005 with that filter, and without the `every`, `all` and `most` test that ADR 0006 also dropped.
 
 ## Decision
 
@@ -41,7 +36,7 @@ The owner's reading of the proposal before confirming remains the last check.
 - **Opening a pull request against the factory:** heavier, and `docs/ARCHITECTURE.md` already says issues first, pull requests once issues prove useful.
 - **No filter, the owner's reading as the only check:** `AGENT-APPS.md` section 8 asks for a filter in code on anything published.
 - **Dropping the filter while the repository is private:** the owner treats it as public, since it may go public later and its issues would go with it.
-- **Only the covered changes and projects (ADR 0005):** a proposal can name a project outside the retro's window, or quote a path or an address from a friction note.
+- **Only the covered changes and projects:** a proposal can name a project outside the retro's window, or quote a path or an address from a friction note.
 - **The factory's own path filter, used for the curated export:** it lives in the factory, not in Flight Recorder, and calling it would add a dependency on the factory's code for one check.
 - **A word test on `every`, `all` and `most`:** it catches none of issue #12's four real overstatements and drops good text such as "all the small changes".
 

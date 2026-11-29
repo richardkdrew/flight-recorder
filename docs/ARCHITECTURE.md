@@ -10,7 +10,7 @@ Pitch: the factory built the thing that critiques the factory.
 
 - **The owner,** on their Mac: a CLI that reads the factory's live event log.
 - **Anyone on the web:** a public site on Cloudflare that explains the factory and lets visitors question Flight Recorder, on a published data set only, never the live log.
-- **Anyone reading this repository:** it is public from its first commit, and its pull requests show each change going through the factory: the spec, the tests, the review findings and the owner's decisions.
+- **Anyone reading this repository:** it is public from its first commit, under the MIT licence, with a README as the way in, and its pull requests show each change going through the factory: the spec, the tests, the review findings and the owner's decisions.
 
 ## What the factory records
 
@@ -93,6 +93,8 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
 The packages are one npm workspace, used as source with no build step (ADR 0001).
 Node 26 runs the CLI's TypeScript directly; `make setup` installs, `make check` runs the checks and the tests, and `make install` puts `flight` on the PATH.
 The CLI is never deployed; it runs only on the owner's Mac.
+The checks run on GitHub Actions (`.github/workflows/ci.yml`), on every pull request and every push to `main`, in four jobs whose names orc reads as the checks: `make check`, `acceptance/run`, `make build` and `acceptance/smoke` (`orc-project.toml`: `checks = "ci"`).
+Renaming a job makes every change fail its checks, since orc counts a missing job as failed; the preview the owner tries is still `make build` on the Mac.
 - **`apps/web`** (from the site change): the public site, built with Astro Starlight and served by one Cloudflare Worker, which from the live change also runs the agent over D1, which is SQLite, so the same queries run in both places.
 
 ## What must always hold

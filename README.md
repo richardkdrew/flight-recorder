@@ -19,6 +19,7 @@ It only ever reads the log. The one thing it writes is an issue, and only once t
 
 - `flight ask` and `flight retro` work for anyone, on the synthetic data set below.
 - `flight propose` drafts a proposal for anyone, but opens an issue only for the factory's owner: opening one needs `gh` logged in with access to the factory's repository, which is private.
+  Flight Recorder does not check who you are: `gh` and that repository's permissions decide, so anyone they let open issues there can open one.
 
 ## Install
 

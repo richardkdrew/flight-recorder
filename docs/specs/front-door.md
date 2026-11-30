@@ -1,6 +1,6 @@
 ---
 title: The front door
-status: draft
+status: approved
 size: full
 criteria:
   - id: AC27

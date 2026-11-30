@@ -13,13 +13,13 @@ The factory built the thing that critiques the factory.
 - `flight propose` writes the same retro, then drafts one change to the factory from its causes.
 
 Every claim it makes cites the event ids it rests on, and the code checks each one before anything is printed.
-It only ever reads the log. The one thing it writes is an issue, and only once the owner has read the proposal and confirmed it.
+It only ever reads the log. The one thing it writes is an issue, and only once you have read the proposal and confirmed it.
 
 ## Who can do what
 
 - `flight ask` and `flight retro` work for anyone, on the synthetic data set below.
-- `flight propose` drafts a proposal for anyone, but opens an issue only for the factory's owner and anyone else that owner lets open issues in the factory's repository, which is private.
-  Opening one needs `gh` logged in with that access. Flight Recorder does not check who you are itself: the repository's permissions, through `gh`, are the only gate.
+- `flight propose` drafts a proposal for anyone, but opens an issue only for the factory's owner, or someone the owner has given access.
+  It opens the issue with your own `gh` login, so the factory repository's permissions decide; Flight Recorder checks no identity itself.
 
 ## Install
 

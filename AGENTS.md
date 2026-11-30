@@ -8,7 +8,12 @@ Read `docs/ARCHITECTURE.md` and `docs/adr/` first; these are the things they do 
   `dist/flight`, from `make build` (`scripts/build-dist`), needs nothing from the checkout: `dist/lib/` holds a copy of the pinned Node, the CLI and core as source, the data set and the runtime packages (`npm ci --omit=dev`, from npm's cache when it can).
   Anything new the CLI reads at run time through `import.meta.url` must be copied there too, or `dist/flight` breaks while `make dev` still works.
 - `make check` never calls a live model. `make record` does: it needs `ANTHROPIC_API_KEY` and spends a little, so run it only when asked.
-- The project's checks run on the owner's Mac; there is no CI workflow.
+- The project's checks run on GitHub Actions (`.github/workflows/ci.yml`, and `checks = "ci"` in `orc-project.toml`).
+  Its four job names, `make check`, `acceptance/run`, `make build` and `acceptance/smoke`, are the checks orc reads: renaming one fails every change.
+  Still run `make check` and `acceptance/run` on the Mac while building; the workflow only runs them again.
+- `.worktrees/` holds the git worktrees of changes in progress: it is ignored by git, eslint and Prettier, so `make check` in the main checkout does not see them.
+  A new tool that scans the whole repository must ignore it too.
+- `README.md` is checked by Prettier (only `docs/` is ignored), and an acceptance test fails it if any line of 40 or more characters is copied word for word from `docs/ARCHITECTURE.md`.
 - `.npmrc` (`save-exact`, `ignore-scripts`, `engine-strict`, as the spec asks) is not in the repository yet: the engineering agent was not allowed to write it.
   Until it is, pass `--ignore-scripts` and `--save-exact` to npm yourself, as the Makefile does.
 

@@ -8,6 +8,7 @@ export default defineConfig(
       "dist/",
       "acceptance/",
       ".orc/",
+      ".worktrees/",
       "eslint.config.js",
       "vitest.config.ts",
     ],

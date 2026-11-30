@@ -1,6 +1,6 @@
 # 0002: The CLI reads the event log through node:sqlite on a read-only connection
 
-Status: proposed
+Status: accepted
 Date: 2026-11-23
 Revisit when: node:sqlite misbehaves on the pinned Node version, or cannot open the factory's WAL log read-only.
 

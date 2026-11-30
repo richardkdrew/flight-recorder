@@ -1,6 +1,6 @@
 # 0001: The code is a TypeScript npm workspace with a runtime-free core and a Node CLI
 
-Status: proposed
+Status: accepted
 Date: 2026-11-23
 
 ## Context

@@ -1,0 +1,90 @@
+# Flight Recorder
+
+Flight Recorder is an agent that reads the event log a software factory keeps, explains how each of its deliveries went, and suggests one improvement to the factory at a time.
+The factory is orc: its owner agrees a spec, and agents build it, test it and review it before the owner accepts the result.
+Flight Recorder was built by orc too, so its own changes are in the log it reads.
+
+The factory built the thing that critiques the factory.
+
+## What it does
+
+- `flight ask` answers a question about the factory's deliveries, such as which one took longest.
+- `flight retro` writes a retro of the last 5 accepted changes, or of those since a day: the causes that repeat, and what went well.
+- `flight propose` writes the same retro, then drafts one change to the factory from its causes.
+
+Every claim it makes cites the event ids it rests on, and the code checks each one before anything is printed.
+It only ever reads the log. The one thing it writes is an issue, and only once you have read the proposal and confirmed it.
+
+## Who can do what
+
+- `flight ask` and `flight retro` work for anyone, on the synthetic data set below.
+- `flight propose` drafts a proposal for anyone, but opens an issue only for the factory's owner, or someone the owner has given access.
+  It opens the issue with your own `gh` login, so the factory repository's permissions decide; Flight Recorder checks no identity itself.
+
+## Install
+
+You need Node 26, as `.node-version` says; fnm reads that file, if you use it.
+
+```sh
+make setup
+make install
+```
+
+`make setup` installs the locked packages, and `make install` puts `flight` on your PATH.
+Instead of `make install`, `make build` makes `dist/flight`, which carries its own copy of Node and runs on its own, from any folder.
+
+`flight ask`, `flight retro` and `flight propose` call Claude through the Anthropic API, so set `ANTHROPIC_API_KEY` in your environment.
+Each question spends a little on your Anthropic account; a proposal is two calls, the retro's and its own.
+
+## Try it without a factory
+
+The repository holds a synthetic data set, `data/synthetic/events.jsonl`: events shaped just like a real factory's log, from projects that were made up.
+Write it into a log of your own, then point each command at that log with `--log`:
+
+```sh
+flight seed /tmp/flight-demo.db
+flight ask "Which delivery took longest?" --log /tmp/flight-demo.db
+flight retro --log /tmp/flight-demo.db
+flight propose --log /tmp/flight-demo.db
+```
+
+`flight seed` writes only a new file, so delete `/tmp/flight-demo.db` before seeding it again.
+
+## Proposing an improvement
+
+```sh
+flight propose [--since <YYYY-MM-DD>] [--log <file>]
+```
+
+It takes `--log` and `--since` just as `flight retro` does: `--log` reads a log other than the factory's own, and `--since` covers the changes accepted since that day, rather than the last 5.
+
+It prints the retro first, then one proposal: a title, the problem, and the change, with the events it rests on.
+When the retro finds no cause that repeats, there is nothing to draft from, and it says `not enough data yet` instead.
+
+At a terminal, it then asks `[y/N]` before opening the proposal, exactly as it was printed, as an issue on the factory's repository through `gh`.
+Any answer but `y` or `yes` opens nothing, and with no terminal it does not ask and opens nothing.
+
+A proposal that holds a change's or a project's name, a path or an email address is withheld: it is not printed, and the reason goes to stderr.
+Run it again for a new draft.
+
+## On a factory's own log
+
+With no `--log`, each command reads the factory's own log, `$XDG_STATE_HOME/orc/events.db`, which is `~/.local/state/orc/events.db` unless you set `XDG_STATE_HOME`.
+It opens that file read-only.
+
+## How it was built
+
+Each change to Flight Recorder went through the factory.
+Its pull request holds the spec, the acceptance tests, the review findings and the owner's decisions: see the [merged pull requests](https://github.com/richardkdrew/flight-recorder/pulls?q=is%3Apr+is%3Amerged).
+The specs are in [`docs/specs/`](docs/specs/), the design is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), and the decisions behind it are in [`docs/adr/`](docs/adr/).
+
+## Development
+
+- `make check` runs the format, lint and type checks, the unit tests and an audit of the runtime packages; it never calls a live model.
+- `acceptance/run` runs the acceptance tests.
+
+Both also run on every pull request, on GitHub Actions.
+
+## Licence
+
+MIT: see [`LICENSE`](LICENSE).

@@ -1,5 +1,6 @@
 acceptance/
 dist/
 .orc/
+.worktrees/
 package-lock.json
 docs/

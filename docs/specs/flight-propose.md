@@ -141,7 +141,7 @@ No new dependency and no change to any manifest or lock file; `node:child_proces
 
 - `flight propose` prints the whole retro first, so a proposal costs two model calls, about twice a retro; the request's "after a retro" and the retro keeping no record leave no lighter way to show the causes it rests on.
 - The issue is opened by the CLI's code after your answer, never by the model, which still has no tool that writes; ADR 0007 records it, and `docs/ARCHITECTURE.md`'s "Read-only" names this one write.
-- F1 changes the filter ADR 0005 decided, so ADR 0007 supersedes it, as my brief requires for a changed decision; ADR 0006, which the last revision meant to remove, is still in the repository, and since I can only add ADRs it is marked superseded by 0007 as well; 0005 and 0006 change only in their status line.
+- F1 changes the filter as an earlier revision decided it, and ADR 0007 records the filter as decided.
 - A covered project's name, which the last revision reported as `it names <name>`, is now reported as private detail, since F1 lists every project in the log under that message; a change's name keeps `it names <name>`.
 - The project check reads every project in the whole log, not only those since `--since`, as F1's "any project in the log" says; it costs one more fixed query and sends nothing more to the model.
 - A path is only what F1 describes: a relative path such as `packages/core/prompts/retro.md` or `../x` is not withheld, and `/` after whitespace starts a path, so a proposal that writes ` /retro` is withheld and can be run again.

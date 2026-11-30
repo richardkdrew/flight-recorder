@@ -1,6 +1,6 @@
 # 0004: A retro's change sections are built by code, and the model writes only its causes, in one call with no tools
 
-Status: proposed
+Status: accepted
 Date: 2026-11-24
 Supersedes: the part of 0003 that says the provider receives only the prompt, the question and the tool results of that question
 

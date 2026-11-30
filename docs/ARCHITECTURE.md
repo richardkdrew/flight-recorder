@@ -132,6 +132,7 @@ The published data set is a curated export of Flight Recorder's own deliveries, 
 
 - only events whose project is Flight Recorder itself, in the synthetic set's format plus one key, `pull_request`;
 - the project column becomes the project's name, `flight-recorder`, and in each friction note any path, email address or other project's name is replaced by a marker, through the same filter a proposal passes (ADR 0007);
+- every other field is kept as the log holds it, including each agent run's token counts and `cost_usd`, which is the harness's estimate at API prices, not money spent, since the factory runs on subscriptions;
 - the owner reads and approves each export before committing it; the command never commits.
 
 Each event links to the pull request it came from, found by its change's branch name, so a visitor can go from an answer to the real spec, findings and decisions behind it.

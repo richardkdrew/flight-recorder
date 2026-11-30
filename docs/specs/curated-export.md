@@ -5,7 +5,7 @@ size: full
 criteria:
   - id: AC35
     kind: new
-    text: "`flight export <file>` (taking `--log <file>` as `flight retro` does) writes to <file> one line for each event in the log whose project's last path segment is `flight-recorder`, and for no other event, in the log's order (`seq`); each line is one JSON object with no spaces between tokens and its keys in sorted order at every level, as in `data/synthetic/events.jsonl`, with exactly the keys `change`, `data`, `delivery`, `id`, `project`, `pull_request`, `source`, `time` and `type`; `change`, `delivery`, `id`, `source`, `time` and `type` equal the log's, `data` equals the log's (but for a friction note's `note`, AC37), and the file ends with a newline."
+    text: "`flight export <file>` (taking `--log <file>` as `flight retro` does) writes to <file> one line for each event in the log whose project's last path segment is `flight-recorder`, and for no other event, in the log's order (`seq`); each line is one JSON object with no spaces between tokens and its keys in sorted order at every level, as in `data/synthetic/events.jsonl`, with exactly the keys `change`, `data`, `delivery`, `id`, `project`, `pull_request`, `source`, `time` and `type`; `change`, `delivery`, `id`, `source`, `time` and `type` equal the log's, `data` equals the log's (but for a friction note's `note`, AC37), so an agent event keeps its `input_tokens`, `cached_tokens`, `output_tokens` and `cost_usd`, and the file ends with a newline."
   - id: AC36
     kind: new
     text: "Every line of the export has `\"project\":\"flight-recorder\"`, and the file holds no project's full folder path from the log and no `/Users/`, `/home/` or `/private/` anywhere, even when the log's friction notes of `flight-recorder` hold them."
@@ -37,11 +37,11 @@ questions:
   - id: Q1
     question: "May `flight export` find each change's pull request by running `gh pr list` on `richardkdrew/flight-recorder` through your `gh` login, a read over the network each time you export?"
     recommendation: "Yes: every change has a pull request on a branch named `<kind>/<change>` from its first push, so the branch name links them exactly, it reuses the `gh` that `flight propose` already needs, and it adds no dependency; the offline alternative, reading `(#n)` from main's squash commits, cannot link changes that were sent back or never merged."
-    answer: null
+    answer: "Yes."
   - id: Q2
     question: "May each line carry one key that `data/synthetic/events.jsonl` does not, `pull_request` (the pull request's address, or null), so the link lives on the event itself?"
     recommendation: "Yes: the site can go from any event to its pull request with no second file to keep in step, and every other key keeps the synthetic format exactly; the alternative is a separate file mapping changes to pull requests, which the site would have to join."
-    answer: null
+    answer: "Yes."
 ---
 
 # The curated export
@@ -58,14 +58,14 @@ The synthetic data set, `flight seed` and the README's "Try it without a factory
 One new CLI command over the read-only log (ADR 0002), with the selection and the filter in the core and the `gh` call and the file write in the CLI, as `flight propose` splits them.
 It is the lightest shape that meets the request: no model call, no new dependency, no state, and nothing commits; the file you name is the one write.
 ADR 0008 records the decisions: what is published, the filter, and the pull request links.
-It follows `AGENT-APPS.md` section 8 ("anything the app publishes ... has passed the same filter for paths and personal details"), using Flight Recorder's own filter from `flight propose` rather than the factory's, as you asked; `docs/ARCHITECTURE.md`'s "goes through the factory's own filter" is changed to say so.
-It follows `TYPESCRIPT.md` sections 8 and 12: `parseArgs` strict, failures on stderr with exit 1, usage errors with exit 2, and `gh`'s output parsed with Zod before use.
+It follows your standard that anything an app publishes first passes a filter in code for paths and personal details; the filter is Flight Recorder's own, the one `flight propose` uses, rather than the factory's, as you asked, and `docs/ARCHITECTURE.md`'s "goes through the factory's own filter" is changed to say so.
+It handles its command line and failures as your standards ask and as the other commands already do: arguments parsed strictly with `parseArgs`, so an unknown flag is refused; failures said on stderr with exit 1; usage errors with exit 2; and `gh`'s output, which comes from outside the program, checked against a Zod schema before anything uses it.
 
 **Which events** (AC35, AC36).
 One fixed query in the core: `SELECT seq, id, time, julianday(time) AS jd, type, project, change, delivery, source, data FROM events WHERE <projectMatches(1)> ORDER BY seq`, with `?1` the constant `PUBLISHED_PROJECT = "flight-recorder"`, so it runs on D1 unchanged.
-orc records a project as the main checkout's resolved folder (`events.py`: `str(repo.resolve())`), not a worktree's, so every change of Flight Recorder has the project `…/flight-recorder`.
+The factory records each event's project as the full folder of the project's main checkout, with any links resolved, and never as the folder of a worktree, so every event of Flight Recorder has a project ending `/flight-recorder`, whichever worktree the change was built in.
 Every type is exported, from every delivery, accepted or not; `project` becomes `projectName()`, `flight-recorder`.
-`data` is parsed from the log's JSON text and written back with its keys sorted; a row whose `data` is not valid JSON stops the export with `stopped: the event <id> has data that is not JSON`, exit 1, nothing written.
+`data` is parsed from the log's JSON text and written back whole, with its keys sorted; nothing in it is dropped, so an agent event keeps its token counts and `cost_usd`, which the site can show as long as it says what `cost_usd` is: the harness's estimate of the run at API prices, not money spent, since the factory runs on subscriptions (ADR 0008). a row whose `data` is not valid JSON stops the export with `stopped: the event <id> has data that is not JSON`, exit 1, nothing written.
 Each line is `JSON.stringify` of the event with keys sorted at every level, which is how the synthetic file is written; non-ASCII text stays as it is.
 
 **The filter** (AC37, AC44).
@@ -83,7 +83,7 @@ The tests check that for every exported note `findPrivateDetail([note], [], proj
 
 **Pull request links** (AC38; Q1, Q2).
 The CLI runs `gh pr list --repo richardkdrew/flight-recorder --state all --limit 1000 --json number,headRefName` once, with no shell, through the existing `CommandRunner`, with `GH_TIMEOUT_SECONDS` (60), and parses its stdout with Zod as a list of `{ number: positive integer, headRefName: string }`.
-orc names a change's branch `<kind>/<change>` (`spec.py`) and opens its pull request at its first push, so the core maps each change to the one pull request whose head branch, after its first `/`, equals the change's name; none, or more than one (a branch reused by a later delivery), gives `null`.
+The factory names each change's branch `<kind>/<change>`, such as `feat/curated-export`, and opens the change's pull request when that branch is first pushed, so the core maps each change to the one pull request whose head branch, after its first `/`, equals the change's name; none, or more than one (a branch reused by a later delivery), gives `null`.
 An event with no delivery, a friction note above all, takes the pull request of the change it falls under by the retro's rule (`ownerOf()` in `retro.ts`): the delivery of the same project whose latest event at or before it, by time and then `seq`, is the latest; here over every delivery of the project, not only accepted ones.
 The address is built from the number, `https://github.com/richardkdrew/flight-recorder/pull/<number>`, never taken from `gh`'s output; the repository is a constant, `FLIGHT_RECORDER_REPO`, with no flag to change it.
 The query runs first, so an empty log never runs `gh` (AC40).
@@ -129,6 +129,8 @@ No manifest or lock file changes, and `scripts/build-dist` needs nothing new: th
 - I could not run `gh` here: that `gh pr list --state all --json number,headRefName` prints a JSON list with those two keys, open, closed and merged alike, is an assumption the engineer checks on setup, as `flight propose`'s were.
 - No earlier criterion is replaced: moving the filter's code leaves `flight propose`'s behaviour as it is (AC44 guards it), and `flight retro`, `flight ask` and `flight seed` do not change.
 - The new ADR is numbered 0008, after 0007; 0005 and 0006 were never merged and are not reused.
+- `cost_usd` and the token counts are published as the log holds them, as you decided; the export does not relabel or round them, and saying on the site that `cost_usd` is an estimate at API prices is the site change's job.
+- ADR 0008 is still proposed and its decision has not changed, so I edited it in place rather than superseding it: it now says what `cost_usd` is, and states its reasons in its own words instead of citing standards this repository cannot see.
 
 ## Later
 

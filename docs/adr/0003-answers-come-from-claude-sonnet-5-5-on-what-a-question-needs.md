@@ -1,6 +1,6 @@
 # 0003: The CLI's answers come from claude-sonnet-5-5, which receives only the tool results a question needs
 
-Status: proposed
+Status: accepted
 Date: 2026-11-23
 
 ## Context

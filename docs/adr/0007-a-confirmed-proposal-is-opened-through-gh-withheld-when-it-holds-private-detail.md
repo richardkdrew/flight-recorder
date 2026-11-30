@@ -1,6 +1,6 @@
 # 0007: A confirmed proposal is opened as an issue through `gh`, and withheld in code when it holds private detail
 
-Status: proposed
+Status: accepted
 Date: 2026-11-28
 
 ## Context

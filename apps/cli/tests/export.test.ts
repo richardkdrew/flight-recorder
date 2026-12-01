@@ -130,6 +130,38 @@ describe("removePrivateDetail", () => {
     );
   });
 
+  test.each([
+    ["see /Users/x/file", ["path"], "see [path]"],
+    ["see /Users/x/file, then path", ["path"], "see [path], then [project]"],
+    [
+      "mail a@b.io about email",
+      ["email"],
+      "mail [email address] about [project]",
+    ],
+    ["mail a@b.io", ["address"], "mail [email address]"],
+    [
+      "~/a, a@b.io and project",
+      ["project"],
+      "[path], [email address] and [project]",
+    ],
+    [
+      "Path: ./a and a@b.io",
+      ["path", "email", "address", "project"],
+      "[project]: [path] and [email address]",
+    ],
+  ])(
+    "a project named like a marker's word leaves the marker: '%s' with %j",
+    (note, names, expected) => {
+      expect(removePrivateDetail(note, names)).toBe(expected);
+    },
+  );
+
+  test("a name next to a marker is still a whole word", () => {
+    expect(removePrivateDetail("tide,a@b.io and (tide)", ["tide"])).toBe(
+      "[project],[email address] and ([project])",
+    );
+  });
+
   test("with no project names, only paths and addresses are replaced", () => {
     expect(removePrivateDetail("x ~/a y@z.io", [])).toBe(
       "x [path] [email address]",

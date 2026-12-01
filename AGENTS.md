@@ -62,7 +62,8 @@ Read `docs/ARCHITECTURE.md` and `docs/adr/` first; these are the things they do 
 
 - `exportEvents()` (`packages/core/src/export.ts`) takes the pull requests as a callback, not a list, so the log is queried (and every event's `data` parsed) before `gh` runs: an empty log or a row of bad JSON never runs a command (AC40).
 - A note's pull request follows the retro's `ownerOf()` rule, done as one sweep: sorted by (time, `seq`), a note takes the delivery of the latest event with a delivery at or before it, among events with the same project value as the log writes it. Two folders that both end in `flight-recorder` are two projects for this, though both are exported.
-- `removePrivateDetail()` replaces project names in one pass with a single alternation, longest name first, so a shorter name never splits a longer one and a marker is never replaced again. Its result must pass `findPrivateDetail([note], [], otherProjects)`, which the unit tests and AC37 check for every case.
+- `removePrivateDetail()` keeps the note as pieces of text and markers, and each step (paths, addresses, project names) looks only in the text pieces, so a project named `path` or `email` never touches `[path]` or `[email address]`. Project names go in one pass with a single alternation, longest name first, so a shorter name never splits a longer one.
+  Its result must pass `findPrivateDetail([note], [], otherProjects)`, which the unit tests and AC37 check, except when a project's name is a marker's word (`path`, `email`, `address`, `project`): the marker itself then holds that word.
 - The file is written into a `.flight-export-*` folder made with `mkdtempSync` beside <file>, renamed over it, and the folder removed in `finally`; AC42 fails if anything is left beside the file.
 - `gh pr list --state all --json number,headRefName` printing a JSON list with those two keys was not run while building (the engineering agent may not run `gh`); check it on the owner's Mac.
 

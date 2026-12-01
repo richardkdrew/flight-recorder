@@ -76,30 +76,68 @@ const WHOLE_PATH =
 
 const EVERY_EMAIL = new RegExp(EMAIL.source, "gu");
 
-/** A path, without the punctuation that ends a sentence after it, as `[path]`. */
-function pathMarker(match: string): string {
+/** A run of a note: text from the note, or a marker a step inserted, which no later step looks in. */
+interface Piece {
+  readonly text: string;
+  readonly marker: boolean;
+}
+
+const textPiece = (text: string): Piece => ({ text, marker: false });
+const markerPiece = (text: string): Piece => ({ text, marker: true });
+
+/** A path as `[path]`, with the punctuation that ends a sentence after it kept as text. */
+function pathMarker(match: string): Piece[] {
   const ending = /[.,;:]*$/u.exec(match)?.[0] ?? "";
-  return `[path]${ending}`;
+  return [markerPiece("[path]"), textPiece(ending)];
+}
+
+/**
+ * `pieces` with each match of `pattern` (a global expression) in a text piece replaced by `replace` of it;
+ * marker pieces are kept as they are. A marker starts with `[` and ends with `]`, neither of which continues
+ * a word, so the end of a text piece next to a marker is a word boundary, as it would be in the joined text.
+ */
+function replaceInText(
+  pieces: readonly Piece[],
+  pattern: RegExp,
+  replace: (match: string) => Piece[],
+): Piece[] {
+  return pieces.flatMap((piece) => {
+    if (piece.marker) return [piece];
+    const out: Piece[] = [];
+    let last = 0;
+    for (const m of piece.text.matchAll(pattern)) {
+      out.push(textPiece(piece.text.slice(last, m.index)), ...replace(m[0]));
+      last = m.index + m[0].length;
+    }
+    out.push(textPiece(piece.text.slice(last)));
+    return out.filter((p) => p.marker || p.text !== "");
+  });
 }
 
 /**
  * `text` with every path replaced by `[path]`, then every email address by `[email address]`, then each of
- * `projectNames` found as a whole word, in any case, by `[project]`; the rest is unchanged. After it,
- * `findPrivateDetail([result], [], projectNames)` finds nothing.
+ * `projectNames` found as a whole word, in any case, by `[project]`; the rest is unchanged. Each step looks
+ * only at the note's own text, never in a marker an earlier step inserted, so a project named `path` leaves
+ * `[path]` as it is. After it, `findPrivateDetail([result], [], projectNames)` finds nothing, unless a
+ * project's name is a word of a marker (`path`, `email`, `address` or `project`).
  */
 export function removePrivateDetail(
   text: string,
   projectNames: readonly string[],
 ): string {
-  const withoutPaths = text.replace(WHOLE_PATH, pathMarker);
-  const withoutEmails = withoutPaths.replace(EVERY_EMAIL, "[email address]");
+  let pieces = replaceInText([textPiece(text)], WHOLE_PATH, pathMarker);
+  pieces = replaceInText(pieces, EVERY_EMAIL, () => [
+    markerPiece("[email address]"),
+  ]);
   // The longest name first, so a name inside a longer one never takes part of it.
   const names = words(projectNames).sort((a, b) => b.length - a.length);
-  if (names.length === 0) return withoutEmails;
-  const alternatives = names.map((n) => n.replace(SYNTAX, "\\$&")).join("|");
-  const project = new RegExp(
-    `(?<!${WORD})(?:${alternatives})(?!${WORD})`,
-    "giu",
-  );
-  return withoutEmails.replace(project, "[project]");
+  if (names.length > 0) {
+    const alternatives = names.map((n) => n.replace(SYNTAX, "\\$&")).join("|");
+    const project = new RegExp(
+      `(?<!${WORD})(?:${alternatives})(?!${WORD})`,
+      "giu",
+    );
+    pieces = replaceInText(pieces, project, () => [markerPiece("[project]")]);
+  }
+  return pieces.map((p) => p.text).join("");
 }

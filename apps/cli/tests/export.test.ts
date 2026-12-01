@@ -1,8 +1,15 @@
 // The curated export (ADR 0008): the filter that removes private detail from a note, what `exportEvents`
 // selects and links, and what `flight export` runs, prints and writes.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+} from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, test } from "vitest";
 
@@ -14,7 +21,12 @@ import {
   type Result,
 } from "@flight/core";
 
-import { runCli, type CommandResult, type CommandRunner } from "../src/cli.ts";
+import {
+  isLogFile,
+  runCli,
+  type CommandResult,
+  type CommandRunner,
+} from "../src/cli.ts";
 import type { DataSetEvent } from "../src/seed.ts";
 import { openLog } from "../src/sqlite-log.ts";
 import { event, hex32, makeLog, tempDir } from "./harness.ts";
@@ -429,6 +441,62 @@ describe("flight export", () => {
     const run = await flightExport(["export", out, "--log", makeLog(EVENTS)]);
     expect(run.code).toBe(1);
     expect(readdirSync(dir)).toEqual(["events.jsonl"]);
+  });
+
+  test.each<[string, (log: string) => string]>([
+    ["the log's own path", (log) => log],
+    ["the log's path written another way", (log) => relative(".", log)],
+    [
+      "a link to the log",
+      (log) => {
+        const link = join(tempDir(), "link.db");
+        symlinkSync(log, link);
+        return link;
+      },
+    ],
+    ["the log's -wal file", (log) => `${log}-wal`],
+  ])(
+    "a file that is %s is refused, the log's bytes are unchanged and gh is never run",
+    async (_name, outOf) => {
+      const log = makeLog(EVENTS);
+      const before = readFileSync(log);
+      const run = await flightExport(["export", outOf(log), "--log", log]);
+      expect(run.code).toBe(1);
+      expect(run.stderr).toMatch(
+        /^flight: .* is the event log or one of its files; flight export writes to another file and has left it unchanged\n$/,
+      );
+      expect(run.stdout).toBe("");
+      expect(run.calls).toEqual([]);
+      expect(readFileSync(log).equals(before)).toBe(true);
+    },
+  );
+
+  test("the default log is refused too when no --log is given", async () => {
+    const state = join(tempDir(), "state");
+    const log = join(state, "orc", "events.db");
+    mkdirSync(dirname(log), { recursive: true });
+    copyFileSync(makeLog(EVENTS), log);
+    const before = readFileSync(log);
+    const stderr = sink();
+    const code = await runCli(["export", log], {
+      env: { XDG_STATE_HOME: state },
+      stdout: sink(),
+      stderr,
+      fetch: () => Promise.reject(new Error("no request may be sent")),
+      run: () => Promise.reject(new Error("gh may not run")),
+    });
+    expect(code).toBe(1);
+    expect(stderr.text).toContain("is the event log or one of its files");
+    expect(readFileSync(log).equals(before)).toBe(true);
+  });
+
+  test("isLogFile tells the log and its files from another file beside it", () => {
+    const log = makeLog(EVENTS);
+    expect(isLogFile(log, log)).toBe(true);
+    expect(isLogFile(`${log}-shm`, log)).toBe(true);
+    expect(isLogFile(`${log}-journal`, log)).toBe(true);
+    expect(isLogFile(join(dirname(log), "events.jsonl"), log)).toBe(false);
+    expect(isLogFile(`${log}.jsonl`, log)).toBe(false);
   });
 
   test("a log that is missing is said on stderr, and gh is never run", async () => {

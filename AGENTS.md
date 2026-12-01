@@ -65,6 +65,7 @@ Read `docs/ARCHITECTURE.md` and `docs/adr/` first; these are the things they do 
 - `removePrivateDetail()` keeps the note as pieces of text and markers, and each step (paths, addresses, project names) looks only in the text pieces, so a project named `path` or `email` never touches `[path]` or `[email address]`. Project names go in one pass with a single alternation, longest name first, so a shorter name never splits a longer one.
   Its result must pass `findPrivateDetail([note], [], otherProjects)`, which the unit tests and AC37 check, except when a project's name is a marker's word (`path`, `email`, `address`, `project`): the marker itself then holds that word.
 - The file is written into a `.flight-export-*` folder made with `mkdtempSync` beside <file>, renamed over it, and the folder removed in `finally`; AC42 fails if anything is left beside the file.
+- Because it replaces <file>, the command first refuses (exit 1, before opening the log or running `gh`) a <file> that `isLogFile()` finds is the log or its `-wal`, `-shm` or `-journal` file: by resolved path, or, where both exist, by device and inode, which catches links and another case of the name on macOS's case-insensitive disk. Without it, `flight export ~/.local/state/orc/events.db` would replace the log with JSONL.
 - `gh pr list --state all --json number,headRefName` printing a JSON list with those two keys was not run while building (the engineering agent may not run `gh`); check it on the owner's Mac.
 
 ## Tests

@@ -6,9 +6,10 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as z from "zod";
 
@@ -606,7 +607,14 @@ async function exportCommand(
   deps: CliDeps,
 ): Promise<number> {
   const config = loadConfig(deps.env);
-  const opened = openOrSay(log ?? config.defaultLogPath, deps);
+  const logPath = log ?? config.defaultLogPath;
+  if (isLogFile(file, logPath)) {
+    deps.stderr.write(
+      `flight: ${clean(file)} is the event log or one of its files; flight export writes to another file and has left it unchanged\n`,
+    );
+    return 1;
+  }
+  const opened = openOrSay(logPath, deps);
   if (!opened.ok) return 1;
   let result;
   try {
@@ -725,6 +733,23 @@ async function listPullRequests(
     );
   }
   return { ok: true, value: parsed.data };
+}
+
+/**
+ * Whether writing `file` would replace the log at `log` or a file SQLite keeps beside it: the same path once
+ * resolved, or, where both exist, the same file on disk (a link to it, or another case of its name on a
+ * case-insensitive disk).
+ */
+export function isLogFile(file: string, log: string): boolean {
+  const target = resolve(file);
+  const out = statSync(target, { throwIfNoEntry: false });
+  return ["", "-wal", "-shm", "-journal"].some((suffix) => {
+    const path = resolve(log + suffix);
+    if (path === target) return true;
+    if (out === undefined) return false;
+    const existing = statSync(path, { throwIfNoEntry: false });
+    return existing?.dev === out.dev && existing.ino === out.ino;
+  });
 }
 
 /**

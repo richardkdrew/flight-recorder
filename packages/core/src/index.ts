@@ -1,5 +1,6 @@
 // The public entry of @flight/core: the agent that answers questions about the factory's event log,
-// the retro over its latest accepted changes, and the one proposal drafted from a retro's causes.
+// the retro over its latest accepted changes, the one proposal drafted from a retro's causes, and the curated
+// export of Flight Recorder's own events.
 
 export { ask, MODEL } from "./ask.ts";
 export type { AskDeps, AskFailure, AskOutcome, AskRecord } from "./ask.ts";
@@ -36,9 +37,8 @@ export type {
   RetroStop,
 } from "./retro.ts";
 export { renderRetro } from "./retro-markdown.ts";
-export { findPrivateDetail, propose } from "./propose.ts";
+export { propose } from "./propose.ts";
 export type {
-  PrivateDetail,
   Proposal,
   ProposalFailure,
   ProposalOutcome,
@@ -52,6 +52,15 @@ export {
   renderProposalNeeds,
 } from "./propose-markdown.ts";
 export type { RenderedProposal } from "./propose-markdown.ts";
+export { findPrivateDetail, removePrivateDetail } from "./private-detail.ts";
+export type { PrivateDetail } from "./private-detail.ts";
+export {
+  exportEvents,
+  FLIGHT_RECORDER_REPO,
+  PUBLISHED_PROJECT,
+  pullRequestUrl,
+} from "./export.ts";
+export type { ExportFailure, Exported, PullRequest } from "./export.ts";
 
 /** Where the proposal's prompt lives; the entry point reads it and passes its text to `propose`. */
 export const PROPOSE_PROMPT_URL = new URL(

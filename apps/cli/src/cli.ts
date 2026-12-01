@@ -1,12 +1,23 @@
 // The `flight` command's top-level handler: parses arguments, runs a command, and returns the exit code
 // (TYPESCRIPT.md section 8): 0 for a result, 1 for an expected failure, 2 for a usage error.
 
-import { readFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
+import * as z from "zod";
 
 import {
   ask,
   ASK_PROMPT_URL,
+  exportEvents,
+  FLIGHT_RECORDER_REPO,
+  PUBLISHED_PROJECT,
   isDay,
   NO_CAUSE_TO_PROPOSE,
   propose,
@@ -23,6 +34,8 @@ import {
   type LogReader,
   type PrivateDetail,
   type ProposalFailure,
+  type PullRequest,
+  type Result,
   type RenderedProposal,
   type RetroFailure,
   type RetroRecord,
@@ -78,13 +91,14 @@ export type CommandRunner = (
 /** The factory's repository, where a confirmed proposal is opened as an issue (ADR 0007). */
 export const FACTORY_REPO = "richardkdrew/agentic-orc-factory";
 
-/** Seconds `gh` may take to open the issue. */
+/** Seconds `gh` may take to open the issue or list the pull requests. */
 export const GH_TIMEOUT_SECONDS = 60;
 
 const USAGE = `usage: flight ask "<question>" [--log <file>]
        flight retro [--since <YYYY-MM-DD>] [--log <file>]
        flight propose [--since <YYYY-MM-DD>] [--log <file>]
        flight seed <file>
+       flight export <file> [--log <file>]
 
   ask      answers a question about the factory's deliveries from its event log, which it only reads:
            by default $XDG_STATE_HOME/orc/events.db, or ~/.local/state/orc/events.db
@@ -93,6 +107,8 @@ const USAGE = `usage: flight ask "<question>" [--log <file>]
   propose  prints the same retro, then one proposal for the factory drafted from its causes; at a
            terminal it asks, and opens it as an issue on ${FACTORY_REPO} only when you answer yes
   seed     writes the synthetic data set into a new log at <file>
+  export   writes ${PUBLISHED_PROJECT}'s own events from the log to <file>, private detail removed and each
+           linked to its pull request on ${FLIGHT_RECORDER_REPO}; it never commits the file
 `;
 
 const EXIT_CANCELLED = 130;
@@ -181,6 +197,16 @@ export async function runCli(
       return usageError(deps, "seed takes one file: flight seed <file>");
     }
     return seedCommand(file, deps);
+  }
+  if (command === "export") {
+    const [file, ...extra] = rest;
+    if (file === undefined || file === "" || extra.length > 0) {
+      return usageError(
+        deps,
+        "export takes one file: flight export <file> [--log <file>]",
+      );
+    }
+    return exportCommand(file, values.log, deps);
   }
   return usageError(
     deps,
@@ -562,4 +588,166 @@ function seedCommand(file: string, deps: CliDeps): number {
     `wrote ${String(result.value)} synthetic events to ${file}\n`,
   );
   return 0;
+}
+
+/** `gh pr list --json number,headRefName`'s output: a list of pull requests, each with a number and a branch. */
+const GhPullRequests = z.array(
+  z.object({ number: z.number().int().positive(), headRefName: z.string() }),
+);
+
+type PullRequestsFailure =
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "failed"; readonly why: string };
+
+/** `flight export <file>`: writes Flight Recorder's own events to `file` (ADR 0008), and never commits it. */
+async function exportCommand(
+  file: string,
+  log: string | undefined,
+  deps: CliDeps,
+): Promise<number> {
+  const config = loadConfig(deps.env);
+  const opened = openOrSay(log ?? config.defaultLogPath, deps);
+  if (!opened.ok) return 1;
+  let result;
+  try {
+    result = await exportEvents(opened.value.reader, () =>
+      listPullRequests(deps),
+    );
+  } finally {
+    opened.value.close();
+  }
+  if (!result.ok) {
+    const failure = result.error;
+    switch (failure.kind) {
+      case "empty":
+        deps.stderr.write(
+          `nothing to export: the log holds no event of ${PUBLISHED_PROJECT}\n`,
+        );
+        return 1;
+      case "bad_data":
+        deps.stderr.write(
+          `stopped: the event ${shortId(failure.id)} has data that is not JSON\n`,
+        );
+        return 1;
+      case "pull_requests":
+        if (failure.error.kind === "cancelled") {
+          deps.stderr.write("stopped: cancelled\n");
+          return EXIT_CANCELLED;
+        }
+        deps.stderr.write(
+          `stopped: could not read the pull requests: ${failure.error.why}\n`,
+        );
+        return 1;
+    }
+  }
+  const exported = result.value;
+  const written = replaceFile(file, `${exported.lines.join("\n")}\n`);
+  if (!written.ok) {
+    deps.stderr.write(
+      `flight: could not write ${clean(file)}: ${oneLine(written.message)}\n`,
+    );
+    return 1;
+  }
+  const lines = [
+    `wrote ${String(exported.events)} events from ${String(exported.deliveries)} deliveries of ${PUBLISHED_PROJECT} to ${clean(file)}`,
+    `removed private detail from ${String(exported.notesChanged)} of ${String(exported.notes)} friction notes`,
+    ...(exported.unlinked > 0
+      ? [`no pull request for ${String(exported.unlinked)} events`]
+      : []),
+    "nothing is committed: read it, then commit it yourself",
+  ];
+  deps.stdout.write(`${lines.join("\n")}\n`);
+  return 0;
+}
+
+/** Runs `gh pr list` once, with no shell and a timeout of its own, and checks what it prints. */
+async function listPullRequests(
+  deps: CliDeps,
+): Promise<Result<readonly PullRequest[], PullRequestsFailure>> {
+  const failed = (why: string): Result<never, PullRequestsFailure> => ({
+    ok: false,
+    error: { kind: "failed", why },
+  });
+  if (!deps.run) return failed("this run cannot start gh");
+  const args = [
+    "pr",
+    "list",
+    "--repo",
+    FLIGHT_RECORDER_REPO,
+    "--state",
+    "all",
+    "--limit",
+    "1000",
+    "--json",
+    "number,headRefName",
+  ];
+  const timeout = AbortSignal.timeout(GH_TIMEOUT_SECONDS * 1000);
+  const signal = deps.signal
+    ? AbortSignal.any([timeout, deps.signal])
+    : timeout;
+  let result: CommandResult;
+  try {
+    result = await deps.run("gh", args, "", signal);
+  } catch (error) {
+    if (deps.signal?.aborted) {
+      return { ok: false, error: { kind: "cancelled" } };
+    }
+    if (timeout.aborted) {
+      return failed(
+        `gh did not finish within ${String(GH_TIMEOUT_SECONDS)} seconds`,
+      );
+    }
+    return failed(
+      oneLine(error instanceof Error ? error.message : String(error)),
+    );
+  }
+  if (result.kind === "not_found") {
+    return failed(
+      "gh, the GitHub CLI, was not found; install it and run gh auth login",
+    );
+  }
+  if (result.code !== 0) {
+    const why = firstLine(result.stderr);
+    return failed(
+      `gh exited with code ${String(result.code)}${why === "" ? "" : `: ${why}`}`,
+    );
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(result.stdout);
+  } catch {
+    return failed("gh printed something other than JSON");
+  }
+  const parsed = GhPullRequests.safeParse(value);
+  if (!parsed.success) {
+    return failed(
+      "gh printed something other than a list of pull requests, each with a whole number and a head branch",
+    );
+  }
+  return { ok: true, value: parsed.data };
+}
+
+/**
+ * Writes `text` to a new file in `file`'s folder and renames it over `file`, so a failure never leaves a
+ * half-written file and an earlier one is replaced in one step.
+ */
+function replaceFile(
+  file: string,
+  text: string,
+): { readonly ok: true } | { readonly ok: false; readonly message: string } {
+  let temp: string | undefined;
+  try {
+    temp = mkdtempSync(join(dirname(file), ".flight-export-"));
+    const staged = join(temp, basename(file));
+    writeFileSync(staged, text, { flag: "wx" });
+    renameSync(staged, file);
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : String(error),
+    };
+  } finally {
+    if (temp !== undefined) rmSync(temp, { recursive: true, force: true });
+  }
 }

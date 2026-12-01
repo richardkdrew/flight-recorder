@@ -7,8 +7,9 @@ import * as z from "zod";
 
 import { MODEL } from "./ask.ts";
 import { resolveLimits } from "./limits.ts";
-import { projectName } from "./log.ts";
+import { projectName, type LogReader } from "./log.ts";
 import { describeError, ModelReply, replyText } from "./model.ts";
+import { findPrivateDetail, type PrivateDetail } from "./private-detail.ts";
 import { sha256 } from "./prompt.ts";
 import type { Result } from "./result.ts";
 import {
@@ -49,13 +50,6 @@ export interface Proposal {
   };
 }
 
-/** The private detail found in a proposal's text: only a change's or project's own name is kept. */
-export type PrivateDetail =
-  | { readonly kind: "change"; readonly name: string }
-  | { readonly kind: "project"; readonly name: string }
-  | { readonly kind: "path" }
-  | { readonly kind: "email" };
-
 export type ProposalOutcome = { readonly record: RetroRecord } & (
   | { readonly kind: "proposal"; readonly proposal: Proposal }
   | { readonly kind: "not_enough_data"; readonly needs: string }
@@ -86,60 +80,18 @@ export interface ProposeResult {
 // ---------------------------------------------------------------------------------------------------------
 // The checks on what the proposal says (AC20).
 
-/** Every project in the whole log, which the name check reads and the model never receives. */
+/** Every project in the whole log, which the name check and the export's filter read; the model never receives it. */
 const PROJECTS_SQL =
   "SELECT DISTINCT project FROM events WHERE project IS NOT NULL";
 
 const ProjectRow = z.object({ project: z.string() });
 
-/** A character that continues a word: a letter, a digit, `-` or `_`. */
-const WORD = "[\\p{L}\\p{N}_-]";
-
-/** The characters a regular expression gives a meaning to, in unicode mode. */
-const SYNTAX = /[\\^$.*+?()[\]{}|/]/g;
-
-/** True when `text` holds `word` as a whole word, in any case. */
-function holdsWord(text: string, word: string): boolean {
-  const escaped = word.replace(SYNTAX, "\\$&");
-  return new RegExp(`(?<!${WORD})${escaped}(?!${WORD})`, "iu").test(text);
-}
-
-/**
- * A filesystem path: `/`, `~/` or `./` at the start or after whitespace, `(`, `[`, `"`, `'` or a backtick,
- * followed by a letter, digit, `.`, `-` or `_`; or `/Users/`, `/private/` or `/home/` anywhere, as written.
- */
-const PATH =
-  /(?:^|[\s(["'`])(?:\/|~\/|\.\/)[\p{L}\p{N}._-]|\/(?:Users|private|home)\//u;
-
-/** An email address: a local part, `@`, then labels joined by `.`, ending in `.` and two or more letters. */
-const EMAIL = /[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/u;
-
-/**
- * The first private detail in `fields` (the title, problem and change, in that order): each kind is looked
- * for in every field before the next kind, a covered change's name first, then a project's last path
- * segment, a path and an email address. Null when there is none.
- */
-export function findPrivateDetail(
-  fields: readonly string[],
-  changeNames: readonly string[],
-  projectNames: readonly string[],
-): PrivateDetail | null {
-  const words = (names: readonly string[]): string[] => [
-    ...new Set(names.map((n) => n.trim()).filter((n) => n !== "")),
-  ];
-  const changes = words(changeNames);
-  const projects = words(projectNames);
-  for (const field of fields) {
-    const name = changes.find((n) => holdsWord(field, n));
-    if (name !== undefined) return { kind: "change", name };
-  }
-  for (const field of fields) {
-    const name = projects.find((n) => holdsWord(field, n));
-    if (name !== undefined) return { kind: "project", name };
-  }
-  if (fields.some((f) => PATH.test(f))) return { kind: "path" };
-  if (fields.some((f) => EMAIL.test(f))) return { kind: "email" };
-  return null;
+/** The last path segment of every project in the whole log. */
+export async function logProjectNames(log: LogReader): Promise<string[]> {
+  return (await log.all(PROJECTS_SQL, [])).flatMap((row) => {
+    const name = projectName(ProjectRow.parse(row).project);
+    return name === null ? [] : [name];
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -346,10 +298,7 @@ async function draft(
   }
 
   // The filter on what may be published: names, the projects of the whole log, paths and addresses.
-  const projects = (await deps.log.all(PROJECTS_SQL, [])).flatMap((row) => {
-    const name = projectName(ProjectRow.parse(row).project);
-    return name === null ? [] : [name];
-  });
+  const projects = await logProjectNames(deps.log);
   const detail = findPrivateDetail(
     [reply.title, reply.problem, reply.change],
     retro.changes.flatMap((c) => (c.change === null ? [] : [c.change])),

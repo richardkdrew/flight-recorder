@@ -1,0 +1,105 @@
+// The filter on what Flight Recorder may publish (ADR 0007, ADR 0008): the proposal's check, which finds a
+// covered change's name, a project's last path segment, a filesystem path or an email address in its text,
+// and the export's removal, which replaces paths, addresses and other projects' names in a friction note.
+// Both use the same patterns, so what is published passes the very check a proposal does.
+
+/** The private detail found in a proposal's text: only a change's or project's own name is kept. */
+export type PrivateDetail =
+  | { readonly kind: "change"; readonly name: string }
+  | { readonly kind: "project"; readonly name: string }
+  | { readonly kind: "path" }
+  | { readonly kind: "email" };
+
+/** A character that continues a word: a letter, a digit, `-` or `_`. */
+const WORD = "[\\p{L}\\p{N}_-]";
+
+/** The characters a regular expression gives a meaning to, in unicode mode. */
+const SYNTAX = /[\\^$.*+?()[\]{}|/]/g;
+
+/** True when `text` holds `word` as a whole word, in any case. */
+function holdsWord(text: string, word: string): boolean {
+  const escaped = word.replace(SYNTAX, "\\$&");
+  return new RegExp(`(?<!${WORD})${escaped}(?!${WORD})`, "iu").test(text);
+}
+
+/**
+ * A filesystem path: `/`, `~/` or `./` at the start or after whitespace, `(`, `[`, `"`, `'` or a backtick,
+ * followed by a letter, digit, `.`, `-` or `_`; or `/Users/`, `/private/` or `/home/` anywhere, as written.
+ */
+const PATH =
+  /(?:^|[\s(["'`])(?:\/|~\/|\.\/)[\p{L}\p{N}._-]|\/(?:Users|private|home)\//u;
+
+/** An email address: a local part, `@`, then labels joined by `.`, ending in `.` and two or more letters. */
+const EMAIL = /[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/u;
+
+/** The distinct names, trimmed, without empty ones. */
+const words = (names: readonly string[]): string[] => [
+  ...new Set(names.map((n) => n.trim()).filter((n) => n !== "")),
+];
+
+/**
+ * The first private detail in `fields` (the title, problem and change, in that order): each kind is looked
+ * for in every field before the next kind, a covered change's name first, then a project's last path
+ * segment, a path and an email address. Null when there is none.
+ */
+export function findPrivateDetail(
+  fields: readonly string[],
+  changeNames: readonly string[],
+  projectNames: readonly string[],
+): PrivateDetail | null {
+  const changes = words(changeNames);
+  const projects = words(projectNames);
+  for (const field of fields) {
+    const name = changes.find((n) => holdsWord(field, n));
+    if (name !== undefined) return { kind: "change", name };
+  }
+  for (const field of fields) {
+    const name = projects.find((n) => holdsWord(field, n));
+    if (name !== undefined) return { kind: "project", name };
+  }
+  if (fields.some((f) => PATH.test(f))) return { kind: "path" };
+  if (fields.some((f) => EMAIL.test(f))) return { kind: "email" };
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The removal (AC37).
+
+/**
+ * Each whole path `PATH` finds: one that starts with `/`, `~/` or `./` (after the start or an opening
+ * character) from that start, or one holding `/Users/`, `/private/` or `/home/` from just after the last
+ * whitespace or opening character before it; in both cases up to the next whitespace, closing character or
+ * quote. The `.`, `,`, `;` or `:` that ends a match is not part of the path and is put back.
+ */
+const WHOLE_PATH =
+  /(?<![^\s(["'`])(?:\/|~\/|\.\/)(?=[\p{L}\p{N}._-])[^\s)\]"'`]*|[^\s(["'`]*\/(?:Users|private|home)\/[^\s)\]"'`]*/gu;
+
+const EVERY_EMAIL = new RegExp(EMAIL.source, "gu");
+
+/** A path, without the punctuation that ends a sentence after it, as `[path]`. */
+function pathMarker(match: string): string {
+  const ending = /[.,;:]*$/u.exec(match)?.[0] ?? "";
+  return `[path]${ending}`;
+}
+
+/**
+ * `text` with every path replaced by `[path]`, then every email address by `[email address]`, then each of
+ * `projectNames` found as a whole word, in any case, by `[project]`; the rest is unchanged. After it,
+ * `findPrivateDetail([result], [], projectNames)` finds nothing.
+ */
+export function removePrivateDetail(
+  text: string,
+  projectNames: readonly string[],
+): string {
+  const withoutPaths = text.replace(WHOLE_PATH, pathMarker);
+  const withoutEmails = withoutPaths.replace(EVERY_EMAIL, "[email address]");
+  // The longest name first, so a name inside a longer one never takes part of it.
+  const names = words(projectNames).sort((a, b) => b.length - a.length);
+  if (names.length === 0) return withoutEmails;
+  const alternatives = names.map((n) => n.replace(SYNTAX, "\\$&")).join("|");
+  const project = new RegExp(
+    `(?<!${WORD})(?:${alternatives})(?!${WORD})`,
+    "giu",
+  );
+  return withoutEmails.replace(project, "[project]");
+}

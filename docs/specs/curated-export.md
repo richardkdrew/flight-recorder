@@ -1,6 +1,6 @@
 ---
 title: The curated export
-status: draft
+status: approved
 size: full
 criteria:
   - id: AC35

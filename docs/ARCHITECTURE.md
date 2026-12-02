@@ -87,8 +87,9 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
 - **`packages/core`:** the agent: its tools, its prompts (as files), the citation check, the "not enough data" rule and the limits.
   It reaches data only through a small interface for read-only queries, so it never knows whether the data is a local SQLite file or D1, and the model only through a tool runner the runtime passes in.
   The queries are the core's own fixed SQL, which runs on SQLite and on D1 alike.
-- **`apps/cli`:** the `flight` command (`flight ask`, `flight retro`, `flight propose`, `flight seed`), over a read-only `node:sqlite` connection (ADR 0002) and the Anthropic SDK's tool runner; `flight propose` opens its issue through the owner's `gh` login.
-- **`data/synthetic/events.jsonl`:** the synthetic data set, one event per line in the format of orc's own export; `flight seed <file>` writes it into a new log.
+- **`apps/cli`:** the `flight` command (`flight ask`, `flight retro`, `flight propose`, `flight seed`, `flight export`), over a read-only `node:sqlite` connection (ADR 0002) and the Anthropic SDK's tool runner; `flight propose` opens its issue, and `flight export` reads Flight Recorder's pull requests, through the owner's `gh` login.
+- **`data/synthetic/events.jsonl`:** the synthetic data set, one event per line in the format of orc's own export; `flight seed <file>` writes it into a new log, and the tests and the README's first steps use it.
+- **`data/published/events.jsonl`** (once the owner commits one): the published data set, written by `flight export` (ADR 0008).
 
 The packages are one npm workspace, used as source with no build step (ADR 0001).
 Node 26 runs the CLI's TypeScript directly; `make setup` installs, `make check` runs the checks and the tests, and `make install` puts `flight` on the PATH.
@@ -104,6 +105,7 @@ The repository follows the owner's `AGENT-APPS.md` and `TYPESCRIPT.md` standards
 - **Read-only.** Flight Recorder never writes to the event log or the factory's code.
   Its one write anywhere is a proposal opened as an issue on the factory repository, by the CLI's code, after the owner has read it and confirmed at a terminal (ADR 0007); the model never has a tool that writes.
   A proposal is something the owner reads and acts on, and the owner merges every factory change.
+  `flight seed` and `flight export` write only the file named on their command line, and never commit it.
 - **Grounded.** Every claim cites event ids or delivery ids, with counts.
   The core checks every citation before an answer is shown: each cited id exists and came from a tool in that same answer, or, in a retro, from the data the core sent.
   When the data is too thin, it says "not enough data yet" and what it would need.
@@ -125,14 +127,15 @@ The repository follows the owner's `AGENT-APPS.md` and `TYPESCRIPT.md` standards
 
 ## The published data set
 
-Until the factory has enough real deliveries, the data set is synthetic: shaped exactly like the real log, with made-up project names.
-Once Flight Recorder has been through enough deliveries of its own, the data set becomes a curated export of those deliveries:
+The synthetic data set is shaped exactly like the real log, with made-up project names; it stays, for the tests and for trying Flight Recorder without a factory.
+The published data set is a curated export of Flight Recorder's own deliveries, written by `flight export <file>` (ADR 0008):
 
-- only events whose project is Flight Recorder itself;
-- the project column becomes the project's name, and any path in a friction note goes through the factory's own filter;
-- the owner reads and approves each export before it is committed.
+- only events whose project is Flight Recorder itself, in the synthetic set's format plus one key, `pull_request`;
+- the project column becomes the project's name, `flight-recorder`, and in each friction note any path, email address or other project's name is replaced by a marker, through the same filter a proposal passes (ADR 0007);
+- every other field is kept as the log holds it, including each agent run's token counts and `cost_usd`, which is the harness's estimate at API prices, not money spent, since the factory runs on subscriptions;
+- the owner reads and approves each export before committing it; the command never commits.
 
-Each event links to the pull request it came from, so a visitor can go from an answer to the real spec, findings and decisions behind it.
+Each event links to the pull request it came from, found by its change's branch name, so a visitor can go from an answer to the real spec, findings and decisions behind it.
 
 ## The public site
 

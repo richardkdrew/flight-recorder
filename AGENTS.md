@@ -51,11 +51,22 @@ Read `docs/ARCHITECTURE.md` and `docs/adr/` first; these are the things they do 
   That is how the proposal is counted exactly as a cause is, and sends the events in the same shape, without the retro's code changing; `retro()` itself is a thin wrapper and must keep behaving the same (AC26).
 - The second call is made only when the retro is `ok`, of kind `retro`, with at least one printed cause; otherwise `proposal` is null and the CLI ends exactly as `flight retro` would, adding the "a proposal needs at least one cause" line only when `## Causes that repeat` was printed.
 - The checks run in a fixed order: citations first (only ids a printed cause cites), then `findPrivateDetail()` (a covered change's name, any project's last segment in the whole log, a path, an email address).
+  `findPrivateDetail()` and its patterns live in `packages/core/src/private-detail.ts`, shared with the export's `removePrivateDetail()`; a change to a pattern changes both, and AC44 guards the proposal's side.
   The projects query (`SELECT DISTINCT project ...`) runs only after the citation check passes, and its names are never sent to the model.
 - The issue's body is `renderProposal().body`, the printed section without its heading, so what is printed is what is posted; never build the body separately.
 - `CliDeps.answer` and `CliDeps.run` are optional, and when either is absent the CLI asks nothing and runs nothing. `main.ts` passes `answer` only when stdin is a TTY, so piped input can never confirm.
   `terminal.ts` reads the answer with readline in `terminal: false`, so the terminal keeps its own line mode: it echoes what is typed and Ctrl-C reaches the process as SIGINT, which aborts `deps.signal` (exit 130).
 - `gh` was not run while building this (the engineering agent may not run it): `--body-file -` reading standard input, `gh issue create` asking nothing when given a title and body, and the URL on its first line of stdout are assumptions to check on the owner's Mac.
+
+## The export
+
+- `exportEvents()` (`packages/core/src/export.ts`) takes the pull requests as a callback, not a list, so the log is queried (and every event's `data` parsed) before `gh` runs: an empty log or a row of bad JSON never runs a command (AC40).
+- A note's pull request follows the retro's `ownerOf()` rule, done as one sweep: sorted by (time, `seq`), a note takes the delivery of the latest event with a delivery at or before it, among events with the same project value as the log writes it. Two folders that both end in `flight-recorder` are two projects for this, though both are exported.
+- `removePrivateDetail()` keeps the note as pieces of text and markers, and each step (paths, addresses, project names) looks only in the text pieces, so a project named `path` or `email` never touches `[path]` or `[email address]`. Project names go in one pass with a single alternation, longest name first, so a shorter name never splits a longer one.
+  Its result must pass `findPrivateDetail([note], [], otherProjects)`, which the unit tests and AC37 check, except when a project's name is a marker's word (`path`, `email`, `address`, `project`): the marker itself then holds that word.
+- The file is written into a `.flight-export-*` folder made with `mkdtempSync` beside <file>, renamed over it, and the folder removed in `finally`; AC42 fails if anything is left beside the file.
+- Because it replaces <file>, the command first refuses (exit 1, before opening the log or running `gh`) a <file> that `isLogFile()` finds is the log or its `-wal`, `-shm` or `-journal` file: by resolved path, or, where both exist, by device and inode, which catches links and another case of the name on macOS's case-insensitive disk. Without it, `flight export ~/.local/state/orc/events.db` would replace the log with JSONL.
+- `gh pr list --state all --json number,headRefName` printing a JSON list with those two keys was not run while building (the engineering agent may not run `gh`); check it on the owner's Mac.
 
 ## Tests
 
@@ -63,7 +74,7 @@ Read `docs/ARCHITECTURE.md` and `docs/adr/` first; these are the things they do 
 - `apps/cli/tests/recordings/*.json` are the recorded cases. A case with `hand_written: false` is refreshed by `make record`; `recorded_at: null` means it has never been recorded from the live model, and its responses were written by hand in the recorded form.
   A case's `command` is `ask` (the default, with a `question`, on the synthetic data set) or `retro` (with `events`, its own small log, and no question); `make record` re-records a retro case through `retro()` on a new log of its events.
   `retro-claims-only-what-it-cites.json` (issue #12) is checked for what its causes cite, not only how it ends, so a live reply that overstates fails `make check` after `make record`; that is intended.
-- `acceptance/ac19-default-timeout.test.ts` waits the real 120 seconds and `acceptance/ac23-gh-timeout.test.ts` the real 60 seconds of `gh`'s limit, so the acceptance run takes about two minutes.
+- `acceptance/ac19-default-timeout.test.ts` waits the real 120 seconds and `acceptance/ac23-gh-timeout.test.ts` and `acceptance/ac40-gh-timeout.test.ts` the real 60 seconds of `gh`'s limit, so the acceptance run takes about two minutes.
 - The question's timeout is an `AbortSignal.timeout`, whose timer does not keep Node alive; a fake `fetch` that hangs must hold a timer of its own, as `apps/cli/tests/replay.ts` does.
 - `acceptance/ac5-default-timeout.test.ts` waits the real 120 seconds and checks the time with `performance.now()`. If the Mac sleeps during it (on battery, `pmset -g log` shows `Maintenance Sleep` and `DarkWake`), it reports 400 seconds or more and fails, and `caffeinate -i` does not stop that sleep. Rerun it with the Mac awake before suspecting the timeout code.
 - A tool result's byte cap is checked against the exact JSON `fitRows` emits, `truncated` included; `describe_log` passes its types and versions to it as one list, so the cap covers the whole result.

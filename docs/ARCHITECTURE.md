@@ -90,13 +90,13 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
 - **`apps/cli`:** the `flight` command (`flight ask`, `flight retro`, `flight propose`, `flight seed`, `flight export`), over a read-only `node:sqlite` connection (ADR 0002) and the Anthropic SDK's tool runner; `flight propose` opens its issue, and `flight export` reads Flight Recorder's pull requests, through the owner's `gh` login.
 - **`data/synthetic/events.jsonl`:** the synthetic data set, one event per line in the format of orc's own export; `flight seed <file>` writes it into a new log, and the tests and the README's first steps use it.
 - **`data/published/events.jsonl`** (once the owner commits one): the published data set, written by `flight export` (ADR 0008).
+- **The public site** is not part of this repository: it lives in its own repository, `flight-recorder-site`, built with Astro Starlight and served by one Cloudflare Worker, which from the live change also runs the agent over D1, which is SQLite, so the same queries run in both places.
 
 The packages are one npm workspace, used as source with no build step (ADR 0001).
 Node 26 runs the CLI's TypeScript directly; `make setup` installs, `make check` runs the checks and the tests, and `make install` puts `flight` on the PATH.
 The CLI is never deployed; it runs only on the owner's Mac.
 The checks run on GitHub Actions (`.github/workflows/ci.yml`), on every pull request and every push to `main`, in four jobs whose names orc reads as the checks: `make check`, `acceptance/run`, `make build` and `acceptance/smoke` (`orc-project.toml`: `checks = "ci"`).
 Renaming a job makes every change fail its checks, since orc counts a missing job as failed; the preview the owner tries is still `make build` on the Mac.
-- **`apps/web`** (from the site change): the public site, built with Astro Starlight and served by one Cloudflare Worker, which from the live change also runs the agent over D1, which is SQLite, so the same queries run in both places.
 
 ## What must always hold
 
@@ -113,6 +113,7 @@ The repository follows the owner's `AGENT-APPS.md` and `TYPESCRIPT.md` standards
 - **Versions are compared, not guessed.** Every event names the factory version that produced it, and that is how Flight Recorder measures whether a factory change helped.
 - **Private stays private.** The live log names folders on the owner's Mac and holds free-text notes, so the live log is never published, and only what a question needs goes to the model provider (ADR 0003).
   Tool results and a retro's data give each project as the last segment of its folder path, never the full path; friction notes are sent as they are.
+  A retro prints each friction note with its paths and email addresses replaced by markers, through the export's filter, so no folder on the owner's Mac is printed.
   Only the published data set reaches the site or this repository.
 - **Spending is capped in code.** Every model call has a timeout and an output cap; from the live change on, a daily spending cap is checked before each call.
 

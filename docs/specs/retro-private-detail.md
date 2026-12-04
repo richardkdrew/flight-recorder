@@ -1,6 +1,6 @@
 ---
 title: Private detail in the retro's friction notes
-status: draft
+status: approved
 size: full
 criteria:
   - id: AC45

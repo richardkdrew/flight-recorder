@@ -2,7 +2,9 @@
 // model call it makes, the citation check and the counts of its causes, and what `flight retro` prints.
 
 import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, test } from "vitest";
+import * as z from "zod";
 
 import {
   isDay,
@@ -256,7 +258,7 @@ describe("the change sections", () => {
         "2",
         "2026-11-01T11:00:00",
         ALPHA,
-        "- see [link](https://example.com) ![img](x.png) ~~gone~~ www.example.com me@example.com",
+        "- see [link](https://example.com) ![img](x.png) ~~gone~~ www.example.com ask @me",
       ),
       note("3", "2026-11-01T11:30:00", ALPHA, "1. not a list"),
     ]);
@@ -269,7 +271,7 @@ describe("the change sections", () => {
     );
     expect(markdown).toContain("| \\`accepted\\` \\\\\\| \\&amp; |");
     expect(markdown).toContain(
-      `- \\- see \\[link\\](https\\://example.com) !\\[img\\](x.png) \\~\\~gone\\~\\~ www\\.example.com me\\@example.com (\`${hex32("f2")}\`)`,
+      `- \\- see \\[link\\](https\\://example.com) !\\[img\\](x.png) \\~\\~gone\\~\\~ www\\.example.com ask \\@me (\`${hex32("f2")}\`)`,
     );
     expect(markdown).toContain(`- 1\\. not a list (\`${hex32("f3")}\`)`);
     expect(markdown).not.toContain("[link](");
@@ -485,6 +487,126 @@ describe("the model call", () => {
       expect(cut.stderr).toContain("outcome=bad_reply");
     });
   });
+});
+
+describe("private detail in friction notes (ADR 0009)", () => {
+  const PRIVATE =
+    "stuck on /Users/x/Projects/alpha-shop/src/a.ts (and ~/notes.md), wrote /private/tmp/x/out.jsonl, mail a.b@example.com; alpha-shop again";
+  const FILTERED =
+    "stuck on [path] (and [path]), wrote [path], mail [email address]; alpha-shop again";
+
+  /** The `<retro>` data of a request, parsed back. */
+  const sentData = (request: ModelRequest | undefined) => {
+    const content = request?.messages[0].content ?? "";
+    const inner = content.slice(
+      content.indexOf("<retro>") + 7,
+      content.lastIndexOf("</retro>"),
+    );
+    return z
+      .object({
+        friction_notes: z.array(
+          z.object({ id: z.string(), data: z.unknown() }),
+        ),
+      })
+      .parse(JSON.parse(inner));
+  };
+  const notReply = () => [
+    finalReply({ kind: "not_enough_data", needs: "more" }),
+  ];
+
+  test("a note's paths and email addresses are replaced in the facts, the Markdown and the data sent; project names stay", async () => {
+    const { result, requests } = await run(
+      [
+        ...TWO,
+        note("7", "2026-11-02T12:00:00", BETA, PRIVATE),
+        note("8", "2026-11-02T12:30:00", null, PRIVATE),
+      ],
+      notReply(),
+    );
+    const { changes, otherNotes } = facts(result);
+    expect(changes[1]?.notes.map((n) => n.note)).toEqual([FILTERED]);
+    expect(otherNotes.map((n) => n.note)).toEqual([FILTERED]);
+    const markdown = renderRetro(result);
+    expect(markdown).toContain(
+      `- stuck on \\[path\\] (and \\[path\\]), wrote \\[path\\], mail \\[email address\\]; alpha-shop again (\`${hex32("f7")}\`)`,
+    );
+    const content = requests[0]?.messages[0].content ?? "";
+    for (const text of ["/Users/", "/private/", "~/", "a.b@example.com"]) {
+      expect(markdown).not.toContain(text);
+      expect(content).not.toContain(text);
+    }
+    const sent = sentData(requests[0]).friction_notes;
+    expect(sent.find((n) => n.id === hex32("f7"))?.data).toEqual({
+      note: FILTERED,
+    });
+    expect(sent.find((n) => n.id === hex32("f8"))?.data).toEqual({
+      note: FILTERED,
+    });
+  });
+
+  test("a note with no path or email address, or one already filtered, is unchanged", async () => {
+    const plain = "the build stopped on alpha-shop again: 3 times, see PR #4";
+    const { result, requests } = await run(
+      [
+        ...TWO,
+        note("7", "2026-11-02T12:00:00", BETA, plain),
+        note("8", "2026-11-02T12:30:00", BETA, FILTERED),
+      ],
+      notReply(),
+    );
+    expect(facts(result).changes[1]?.notes.map((n) => n.note)).toEqual([
+      plain,
+      FILTERED,
+    ]);
+    expect(sentData(requests[0]).friction_notes.map((n) => n.data)).toEqual([
+      { note: "a note about first" },
+      { note: plain },
+      { note: FILTERED },
+    ]);
+  });
+
+  test.each([
+    [
+      "text that is not JSON",
+      "stuck on /Users/x/a.ts, mail a.b@example.com",
+      "stuck on [path], mail [email address]",
+    ],
+    [
+      "a JSON list",
+      '["/Users/x/a.ts", {"n": "~/b"}, 3]',
+      ["[path]", { n: "[path]" }, 3],
+    ],
+    ["a JSON string", '"wrote /private/tmp/out"', "wrote [path]"],
+  ])(
+    "when a note's data is %s, the model receives it filtered in the note's place",
+    async (_, raw, expected) => {
+      const path = makeLog([
+        ...TWO,
+        note("7", "2026-11-02T12:00:00", BETA, "replaced below"),
+      ]);
+      const db = new DatabaseSync(path);
+      db.prepare("UPDATE events SET data = ? WHERE id = ?").run(
+        raw,
+        hex32("f7"),
+      );
+      db.close();
+      const opened = openLog(path);
+      if (!opened.ok) throw new Error("could not open the test log");
+      const model = fakeModel(notReply());
+      try {
+        await retro({
+          log: opened.value.reader,
+          model: model.runner,
+          prompt: PROMPT,
+          clock: () => 0,
+        });
+      } finally {
+        opened.value.close();
+      }
+      const sent = sentData(model.requests[0]).friction_notes;
+      expect(sent.find((n) => n.id === hex32("f7"))?.data).toEqual(expected);
+    },
+  );
 });
 
 describe("the causes", () => {

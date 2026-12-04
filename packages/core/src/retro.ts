@@ -20,6 +20,7 @@ import {
   replyText,
   type ModelRunner,
 } from "./model.ts";
+import { removePrivateDetail } from "./private-detail.ts";
 import { sha256 } from "./prompt.ts";
 import type { Result } from "./result.ts";
 import type { ToolEvent } from "./tools.ts";
@@ -78,7 +79,7 @@ export interface RetroCounts {
 export interface RetroNote {
   readonly id: string;
   readonly time: string;
-  /** The note as the log holds it; null when it has none. */
+  /** The note with paths and email addresses replaced (ADR 0009); null when it has none. */
   readonly note: string | null;
 }
 
@@ -277,6 +278,46 @@ function toLogEvent(row: unknown): LogEvent {
     rawData: parsed,
   };
 }
+
+/**
+ * `text` through `removePrivateDetail()` with no project names, so names stay (Q1). Every path it replaces
+ * holds a `/` and every address an `@`, so text with neither is returned as it is without running it: the
+ * filter's path pattern takes time in the square of the longest run without whitespace, and a note of one
+ * long word, such as the data cap's test, would otherwise hold up the retro for seconds.
+ */
+const withoutPathsOrAddresses = (text: string): string =>
+  /[/@]/.test(text) ? removePrivateDetail(text, []) : text;
+
+/** `value` with every string in it, however deep, passed through `withoutPathsOrAddresses()`. */
+function withoutPrivateDetail(value: unknown): unknown {
+  if (typeof value === "string") return withoutPathsOrAddresses(value);
+  if (Array.isArray(value)) return value.map(withoutPrivateDetail);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, withoutPrivateDetail(v)]),
+    );
+  }
+  return value;
+}
+
+/**
+ * A friction note with its paths and email addresses replaced (ADR 0009), done once as the note is read, so
+ * what is printed, the data the model receives and a proposal's events all hold the filtered text. Project
+ * names stay. When the data is a JSON object only its `note` changes; when it is not, the model receives the
+ * data itself in the note's place, so every string in it is filtered (the whole text when it is not JSON).
+ */
+function filterNote(e: LogEvent): LogEvent {
+  if (isObject(e.rawData)) {
+    const note = e.data["note"];
+    if (typeof note !== "string") return e;
+    const data = { ...e.data, note: withoutPathsOrAddresses(note) };
+    return { ...e, data, rawData: data };
+  }
+  return { ...e, rawData: withoutPrivateDetail(e.rawData) };
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** The event as the model receives it, in the tools' event shape. */
 function toToolEvent(e: LogEvent): ToolEvent {
@@ -517,7 +558,9 @@ async function runRetro(
   const notes =
     start === null
       ? []
-      : (await deps.log.all(NOTES_SQL, [start])).map(toLogEvent);
+      : (await deps.log.all(NOTES_SQL, [start])).map((row) =>
+          filterNote(toLogEvent(row)),
+        );
   const noteOwners = new Map(notes.map((n) => [n.id, ownerOf(n, covered)]));
 
   const facts: RetroFacts = {

@@ -112,8 +112,8 @@ The repository follows the owner's `AGENT-APPS.md` and `TYPESCRIPT.md` standards
 - **Untrusted text.** Friction notes, change names, a visitor's question and the model's own replies are data, never instructions.
 - **Versions are compared, not guessed.** Every event names the factory version that produced it, and that is how Flight Recorder measures whether a factory change helped.
 - **Private stays private.** The live log names folders on the owner's Mac and holds free-text notes, so the live log is never published, and only what a question needs goes to the model provider (ADR 0003).
-  Tool results and a retro's data give each project as the last segment of its folder path, never the full path; friction notes are sent as they are.
-  A retro prints each friction note with its paths and email addresses replaced by markers, through the export's filter, so no folder on the owner's Mac is printed.
+  Tool results and a retro's data give each project as the last segment of its folder path, never the full path.
+  A retro reads each friction note through the export's filter, once, as it reads it from the log, so its paths and email addresses are replaced by markers both in what it prints and in what it sends the model, and a proposal receives the same text (ADR 0009).
   Only the published data set reaches the site or this repository.
 - **Spending is capped in code.** Every model call has a timeout and an output cap; from the live change on, a daily spending cap is checked before each call.
 

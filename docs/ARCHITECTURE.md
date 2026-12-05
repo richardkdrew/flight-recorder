@@ -90,7 +90,7 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
 - **`apps/cli`:** the `flight` command (`flight ask`, `flight retro`, `flight propose`, `flight seed`, `flight export`, `flight prepare`), over a read-only `node:sqlite` connection (ADR 0002) and the Anthropic SDK's tool runner; `flight propose` opens its issue, and `flight export` reads Flight Recorder's pull requests, through the owner's `gh` login.
   `flight prepare` reads a published data set file into an in-memory database instead of the log (ADR 0010).
 - **`data/synthetic/events.jsonl`:** the synthetic data set, one event per line in the format of orc's own export; `flight seed <file>` writes it into a new log, and the tests and the README's first steps use it.
-- **`data/published/events.jsonl`** (once the owner commits one): the published data set, written by `flight export` (ADR 0008).
+- **The published data set,** written by `flight export` (ADR 0008), is kept in the site's repository, as `data/events.jsonl` in `flight-recorder-site`, not in this one.
 - **The prepared answers** (once the owner copies a file to the site): the suggested questions' answers and the retro, written by `flight prepare` from the published data set (ADR 0010).
 - **The public site** is not part of this repository: it lives in its own repository, `flight-recorder-site`, built with Astro Starlight and served by one Cloudflare Worker, which from the live-questions change also runs the agent over D1, which is SQLite, so the same queries run in both places.
 

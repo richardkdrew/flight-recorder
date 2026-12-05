@@ -41,5 +41,5 @@ Once the site reads the file, changing its format means changing the site too.
 
 ## What enforces it
 
-The acceptance tests of `docs/specs/prepared-answers.md`: AC49 for the file's shape, AC50 and AC51 for the answers and their links, AC52 for the retro, AC54 and AC55 that a failure or a bad data set writes nothing, and AC58 that a file `flight export` writes is accepted as it is.
+The acceptance tests of `docs/specs/prepared-answers.md`: AC49 for the file's shape, AC50 and AC51 for the answers and their links, AC59 that every cited id is an event id or a delivery id of the given file, AC52 for the retro, AC54 and AC55 that a failure or a bad data set writes nothing, and AC58 that a file `flight export` writes is accepted as it is.
 The owner, at review of each prepared file.

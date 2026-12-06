@@ -26,7 +26,7 @@ import { isSameFile } from "../src/cli.ts";
 import { linesOf, openDataSet, parseLine } from "../src/data-set.ts";
 import { anthropicRunner } from "../src/model.ts";
 import { API_KEY, flight, hex32, tempDir } from "./harness.ts";
-import { finalReply, replay, toolResults, toolUse } from "./replay.ts";
+import { finalReply, HANG, replay, toolResults, toolUse } from "./replay.ts";
 
 const D1 = hex32("d1");
 const D2 = hex32("d2");
@@ -408,6 +408,27 @@ describe("flight prepare", () => {
       "--- end of the model's calls ---",
     ]);
     expect(lines[at + 6]).toMatch(/^flight: model=.* outcome=call_cap$/);
+  });
+
+  test("Ctrl-C after a question is done prints only 'stopped: cancelled': no record lines, no step, no file", async () => {
+    const dataSet = writeDataSet(jsonl(LINES));
+    const dir = tempDir();
+    const out = join(dir, "prepared.json");
+    const cancel = new AbortController();
+    const running = flight(
+      ["prepare", dataSet, out],
+      [notEnough("first"), toolUse("describe_log", {}), HANG],
+      { signal: cancel.signal },
+    );
+    setTimeout(() => {
+      cancel.abort();
+    }, 50);
+    const run = await running;
+    expect(run.code).toBe(130);
+    expect(run.stderr).toBe("stopped: cancelled\n");
+    expect(run.stdout).toBe("");
+    expect(run.sent).toHaveLength(3);
+    expect(readdirSync(dir)).toEqual([]);
   });
 
   test("every question's requests offer the answer tool and no output_config, and the retro's offer no tools", async () => {

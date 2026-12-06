@@ -866,27 +866,31 @@ function printRecords(records: PrepareRecords, deps: CliDeps): void {
   for (const record of records) deps.stderr.write(recordLine(record));
 }
 
-/** Says which step failed and the line `flight ask` or `flight retro` gives its failure; Ctrl-C says only that. */
+/**
+ * Says which step failed and the line `flight ask` or `flight retro` gives its failure, after the earlier steps'
+ * record lines. Ctrl-C prints only `stopped: cancelled`: no records, no step, no detail.
+ */
 function prepareFailed(failure: PrepareFailure, deps: CliDeps): number {
+  if (failure.failure.kind === "cancelled") {
+    deps.stderr.write("stopped: cancelled\n");
+    return EXIT_CANCELLED;
+  }
   printRecords(failure.records, deps);
-  const cancelledRun = failure.failure.kind === "cancelled";
   if (failure.kind === "question") {
-    if (!cancelledRun) {
-      deps.stderr.write(`could not prepare: "${clean(failure.question)}"\n`);
-    }
+    deps.stderr.write(`could not prepare: "${clean(failure.question)}"\n`);
     deps.stderr.write(`${failureLine(failure.failure)}\n`);
     // Shown wherever stderr goes: the data set is published, so what the model wrote from it is public.
     writeStopDetail(failure.failure, deps, true);
     deps.stderr.write(recordLine(failure.failure.record));
   } else {
-    if (!cancelledRun) deps.stderr.write("could not prepare: the retro\n");
+    deps.stderr.write("could not prepare: the retro\n");
     deps.stderr.write(`${retroFailureLine(failure.failure)}\n`);
     writeRejectedReply(failure.failure, deps);
     if (failure.failure.record) {
       deps.stderr.write(recordLine(failure.failure.record));
     }
   }
-  return cancelledRun ? EXIT_CANCELLED : 1;
+  return 1;
 }
 
 /** Runs `gh pr list` once, with no shell and a timeout of its own, and checks what it prints. */

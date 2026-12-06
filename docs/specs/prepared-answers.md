@@ -1,6 +1,6 @@
 ---
 title: Prepared answers
-status: draft
+status: approved
 size: full
 criteria:
   - id: AC49

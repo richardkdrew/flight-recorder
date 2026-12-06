@@ -3,7 +3,13 @@
 // export of Flight Recorder's own events, and the site's prepared answers over that export.
 
 export { ask, MODEL } from "./ask.ts";
-export type { AskDeps, AskFailure, AskOutcome, AskRecord } from "./ask.ts";
+export type {
+  AskDeps,
+  AskFailure,
+  AskOutcome,
+  AskRecord,
+  AskStep,
+} from "./ask.ts";
 export type { CitationFailure } from "./citations.ts";
 export {
   BYTE_CAP,
@@ -17,7 +23,7 @@ export {
 export type { LimitOverrides, Limits } from "./limits.ts";
 export { projectName } from "./log.ts";
 export type { ModelRequest, ModelRunner, RunnableTool } from "./model.ts";
-export { Reply, REPLY_JSON_SCHEMA } from "./reply.ts";
+export { ANSWER_TOOL, Reply, REPLY_JSON_SCHEMA } from "./reply.ts";
 export type { LogReader, SqlValue } from "./log.ts";
 export type { Result } from "./result.ts";
 export { isDay, retro } from "./retro.ts";

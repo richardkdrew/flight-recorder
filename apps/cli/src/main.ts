@@ -14,6 +14,8 @@ process.exitCode = await runCli(process.argv.slice(2), {
   env: process.env,
   stdout: process.stdout,
   stderr: process.stderr,
+  // What the model wrote when a question stops is printed only to a terminal, never to stderr sent to a file.
+  stderrIsTerminal: process.stderr.isTTY,
   fetch: globalThis.fetch,
   signal: cancel.signal,
   run: runCommand,

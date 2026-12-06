@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import * as z from "zod";
 
 import {
   ask,
@@ -304,28 +305,62 @@ describe("flight prepare", () => {
     const lines = run.stderr.split("\n");
     const at = lines.indexOf(`could not prepare: "${SUGGESTED_QUESTIONS[1]}"`);
     expect(at).toBeGreaterThan(0);
-    expect(lines.slice(at + 1, at + 7)).toEqual([
+    expect(lines.slice(at + 1, at + 12)).toEqual([
       "stopped: the model's reply was not in the expected form",
+      "--- the model's calls (1) ---",
+      "call 1 text: ```json",
+      '{"kind":"not_enough_data","needs":"x"}',
+      "```",
+      "--- end of the model's calls ---",
       "--- the model's reply (stop_reason: end_turn) ---",
       "```json",
       '{"kind":"not_enough_data","needs":"x"}',
       "```",
       "--- end of the model's reply ---",
     ]);
-    expect(lines[at + 7]).toMatch(/^flight: model=.* outcome=bad_reply$/);
+    expect(lines[at + 12]).toMatch(/^flight: model=.* outcome=bad_reply$/);
     expect(existsSync(out)).toBe(false);
   });
 
-  test("every question's requests ask for the reply's JSON schema, and the retro's do not", async () => {
+  test("a question that reaches its cap prints each call's tools and inputs, though stderr is no terminal", async () => {
+    const dataSet = writeDataSet(jsonl(LINES));
+    const out = join(tempDir(), "prepared.json");
+    const run = await flight(
+      ["prepare", dataSet, out],
+      [toolUse("describe_log", {}), toolUse("list_deliveries", { limit: 3 })],
+      { limits: { modelCalls: 2 } },
+    );
+    expect(run.code).toBe(1);
+    const lines = run.stderr.split("\n");
+    const at = lines.indexOf(`could not prepare: "${SUGGESTED_QUESTIONS[0]}"`);
+    expect(lines.slice(at + 1, at + 6)).toEqual([
+      "stopped: reached the limit of 2 model calls for one question",
+      "--- the model's calls (2) ---",
+      "call 1: describe_log {}",
+      'call 2: list_deliveries {"limit":3}',
+      "--- end of the model's calls ---",
+    ]);
+    expect(lines[at + 6]).toMatch(/^flight: model=.* outcome=call_cap$/);
+  });
+
+  test("every question's requests offer the answer tool and no output_config, and the retro's offer no tools", async () => {
     const dataSet = writeDataSet(jsonl(LINES));
     const run = await flight(
       ["prepare", dataSet, join(tempDir(), "prepared.json")],
       FULL,
     );
     expect(run.code).toBe(0);
-    const formats = run.sent.map((r) => r.body["output_config"]);
-    expect(formats.slice(0, -1).every((f) => f !== undefined)).toBe(true);
-    expect(formats.at(-1)).toBeUndefined();
+    for (const r of run.sent)
+      expect(r.body).not.toHaveProperty("output_config");
+    const names = run.sent.map((r) =>
+      z
+        .array(z.looseObject({ name: z.string() }))
+        .optional()
+        .parse(r.body["tools"])
+        ?.map((t) => t.name),
+    );
+    expect(names.slice(0, -1).every((n) => n?.includes("answer"))).toBe(true);
+    expect(names.at(-1) ?? []).toEqual([]);
   });
 
   test("it refuses to write over the data set, sending nothing", async () => {

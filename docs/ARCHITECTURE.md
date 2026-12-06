@@ -74,8 +74,10 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
 - Its tools only read: `describe_log`, `list_deliveries`, `read_delivery` and `find_events`, each one fixed query with parameters.
   No tool takes SQL from the model.
 - Every tool returns at most a set number of rows, and every question has a cap on model calls and a timeout, and says so plainly when it hits one.
-- Its final reply is JSON parsed with a schema: an answer with the ids it cites, or "not enough data yet" with what it would need.
-  Each request also gives the API that form as a JSON schema (structured outputs, `output_config.format`), so the model writes only the JSON, never prose or a code fence around it; the core's own schema still checks the reply, and a reply that fails it is rejected, its text printed on stderr.
+- Its final reply is a call of a fifth tool, `answer`, whose input schema is the reply's form: an answer with the ids it cites, or "not enough data yet" with what it would need.
+  The core takes that call as the reply and stops the loop, so the runner never runs it; a final message with no tool call is read as the reply's JSON instead. The core's own schema checks the reply either way, and a reply that fails it is rejected.
+- When a question stops, the CLI prints on stderr each model call's tool calls, with their inputs, and any text the model wrote, and a rejected reply as it came, so the stop shows its own cause.
+  `flight ask` prints them only when stderr is a terminal, since they can repeat the live log's private notes; `flight prepare` always does, since its data set is published.
 - It runs on the Anthropic TypeScript SDK's tool runner, which works the same in Node and in Cloudflare Workers.
   The runtime passes the runner into the core, which steps it one model call at a time, so the core counts the calls, applies the timeout and records which ids each tool returned.
   The core does not import the SDK itself, because the SDK's types bring in Node's (ADR 0001).

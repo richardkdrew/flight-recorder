@@ -27,16 +27,6 @@ export interface ModelRequest {
     { readonly role: "user"; readonly content: string },
   ];
   readonly tools: readonly RunnableTool[];
-  /**
-   * The JSON schema the final reply's text must fit (the API's structured outputs), so the provider gives JSON
-   * rather than prose or a code fence around it. The reply is still parsed with the core's own schema.
-   */
-  readonly output_config?: {
-    readonly format: {
-      readonly type: "json_schema";
-      readonly schema: Readonly<Record<string, unknown>>;
-    };
-  };
 }
 
 /**
@@ -56,6 +46,8 @@ export const ModelReply = z.object({
       type: z.string(),
       text: z.string().optional(),
       name: z.string().optional(),
+      /** A tool call's input, as the model wrote it. */
+      input: z.unknown().optional(),
     }),
   ),
   stop_reason: z.string().nullable(),

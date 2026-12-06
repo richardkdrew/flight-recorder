@@ -193,6 +193,26 @@ export function toolUse(
   );
 }
 
+/** A response body that calls the `answer` tool with `input`, after any `text` the model wrote. */
+export function answerCall(
+  input: unknown,
+  text?: string,
+): Record<string, unknown> {
+  counter += 1;
+  return message(
+    [
+      ...(text === undefined ? [] : [{ type: "text", text }]),
+      {
+        type: "tool_use",
+        id: `toolu_test_${String(counter)}`,
+        name: "answer",
+        input,
+      },
+    ],
+    "tool_use",
+  );
+}
+
 /** A final response body whose text is `value` as JSON, or `value` itself when it is a string. */
 export function finalReply(value: unknown): Record<string, unknown> {
   return message(
@@ -208,7 +228,8 @@ export function finalReply(value: unknown): Record<string, unknown> {
 
 export const HANG = { hang: true } as const;
 
-function message(
+/** A response body with exactly these content blocks and stop reason. */
+export function message(
   content: unknown[],
   stopReason: string,
 ): Record<string, unknown> {

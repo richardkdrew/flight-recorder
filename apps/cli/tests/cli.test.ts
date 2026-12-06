@@ -7,11 +7,17 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import * as z from "zod";
 
-import { ASK_PROMPT_URL, MODEL, Reply, REPLY_JSON_SCHEMA } from "@flight/core";
+import {
+  ANSWER_TOOL,
+  ASK_PROMPT_URL,
+  MODEL,
+  Reply,
+  REPLY_JSON_SCHEMA,
+} from "@flight/core";
 
 import { clean } from "../src/cli.ts";
 import { flight, syntheticLog, tempDir } from "./harness.ts";
-import { finalReply, HANG, toolUse } from "./replay.ts";
+import { answerCall, finalReply, HANG, message, toolUse } from "./replay.ts";
 
 const FRICTION = "f9ff6b379a7ad13c5abf91888aae3160";
 
@@ -235,15 +241,19 @@ describe("the final reply's form", () => {
     expect(run.stdout).toBe("");
   });
 
-  test("a rejected reply's text is printed on stderr after the failure line, before the record line", async () => {
+  test("at a terminal, a rejected reply's calls and text are printed after the failure line, before the record line", async () => {
     const text = 'I now have what I need.\n\n{"kind":"answer"}\u001b[31m';
     const run = await flight(
       ["ask", "a question", "--log", syntheticLog()],
       [finalReply(text)],
+      { stderrIsTerminal: true },
     );
     expect(run.code).toBe(1);
     expect(run.stderr).toBe(
       "stopped: the model's reply was not in the expected form\n" +
+        "--- the model's calls (1) ---\n" +
+        'call 1 text: I now have what I need.\n\n{"kind":"answer"}[31m\n' +
+        "--- end of the model's calls ---\n" +
         "--- the model's reply (stop_reason: end_turn) ---\n" +
         'I now have what I need.\n\n{"kind":"answer"}[31m\n' +
         "--- end of the model's reply ---\n" +
@@ -256,43 +266,200 @@ describe("the final reply's form", () => {
     const run = await flight(
       ["ask", "a question", "--log", syntheticLog()],
       [finalReply("")],
+      { stderrIsTerminal: true },
     );
     expect(run.stderr).toContain(
-      "--- the model's reply (stop_reason: end_turn) ---\n(no text)\n--- end of the model's reply ---\n",
+      "call 1: (nothing)\n--- end of the model's calls ---\n" +
+        "--- the model's reply (stop_reason: end_turn) ---\n(no text)\n--- end of the model's reply ---\n",
     );
   });
 
-  test("other failures print no reply", async () => {
+  test("with stderr redirected, no text of the model is printed: only that it is not shown", async () => {
+    const text = "A PRIVATE NOTE the model repeated, not in the form";
     const run = await flight(
       ["ask", "a question", "--log", syntheticLog()],
       [
-        finalReply({
+        toolUse("find_events", { type: "orc.friction.noted.v1" }),
+        finalReply(text),
+      ],
+    );
+    expect(run.code).toBe(1);
+    expect(run.stderr).toBe(
+      "stopped: the model's reply was not in the expected form\n" +
+        "the model's calls and reply are not shown: stderr is not a terminal\n" +
+        run.stderr.slice(run.stderr.indexOf("flight: model=")),
+    );
+    expect(run.stderr).not.toContain("PRIVATE NOTE");
+    expect(run.stderr).not.toContain("orc.friction.noted.v1");
+  });
+
+  test("with stderr redirected, a stop at the cap of model calls prints none of their inputs", async () => {
+    const run = await flight(
+      ["ask", "a question", "--log", syntheticLog()],
+      [toolUse("find_events", { type: "SECRET-TYPE" })],
+      { limits: { modelCalls: 1 } },
+    );
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain("stopped: reached the limit of 1");
+    expect(run.stderr).toContain("are not shown: stderr is not a terminal");
+    expect(run.stderr).not.toContain("SECRET-TYPE");
+  });
+
+  test("at a terminal, a stop at the cap of model calls prints each call's tools with their inputs and its text", async () => {
+    const turn = message(
+      [
+        { type: "text", text: "Let me look." },
+        {
+          type: "tool_use",
+          id: "toolu_test_look",
+          name: "describe_log",
+          input: {},
+        },
+      ],
+      "tool_use",
+    );
+    const run = await flight(
+      ["ask", "a question", "--log", syntheticLog()],
+      [turn, toolUse("find_events", { type: "orc.review.recorded.v1" })],
+      { limits: { modelCalls: 2 }, stderrIsTerminal: true },
+    );
+    expect(run.code).toBe(1);
+    const lines = run.stderr.split("\n");
+    expect(lines.slice(0, 6)).toEqual([
+      "stopped: reached the limit of 2 model calls for one question",
+      "--- the model's calls (2) ---",
+      "call 1: describe_log {}",
+      "call 1 text: Let me look.",
+      'call 2: find_events {"type":"orc.review.recorded.v1"}',
+      "--- end of the model's calls ---",
+    ]);
+    expect(lines[6]).toMatch(/^flight: model=.* outcome=call_cap$/);
+  });
+
+  test("a withheld answer's text is never printed, even at a terminal", async () => {
+    const run = await flight(
+      ["ask", "a question", "--log", syntheticLog()],
+      [
+        toolUse("describe_log", {}),
+        answerCall({
           kind: "answer",
           text: "WITHHELD-TEXT",
           cites: ["0".repeat(32)],
         }),
       ],
+      { stderrIsTerminal: true },
     );
     expect(run.code).toBe(1);
+    expect(run.stderr).toContain("call 1: describe_log {}");
+    expect(run.stderr).toContain("call 2: the answer, withheld, so not shown");
     expect(run.stderr).not.toContain("the model's reply (");
     expect(run.stderr).not.toContain("WITHHELD-TEXT");
   });
 
-  test("every call asks the API for the reply's JSON schema", async () => {
+  test("Ctrl-C prints no calls", async () => {
+    const cancel = new AbortController();
+    const running = flight(
+      ["ask", "a question", "--log", syntheticLog()],
+      [toolUse("describe_log", {}), HANG],
+      { signal: cancel.signal, stderrIsTerminal: true },
+    );
+    setTimeout(() => {
+      cancel.abort();
+    }, 50);
+    const run = await running;
+    expect(run.code).toBe(130);
+    expect(run.stderr).not.toContain("the model's calls");
+  });
+});
+
+describe("the answer tool", () => {
+  test("every call offers the answer tool, whose input schema is the reply's, and no output_config", async () => {
     const run = await flight(
       ["ask", "a question", "--log", syntheticLog()],
       [
         toolUse("describe_log", {}),
-        finalReply({ kind: "not_enough_data", needs: "more" }),
+        answerCall({ kind: "not_enough_data", needs: "more" }),
       ],
     );
     expect(run.code).toBe(0);
     expect(run.sent).toHaveLength(2);
     for (const request of run.sent) {
-      expect(request.body["output_config"]).toEqual({
-        format: { type: "json_schema", schema: REPLY_JSON_SCHEMA },
-      });
+      expect(request.body).not.toHaveProperty("output_config");
+      const tools = z
+        .array(z.looseObject({ name: z.string(), input_schema: z.unknown() }))
+        .parse(request.body["tools"]);
+      expect(tools.map((t) => t.name)).toEqual([
+        "describe_log",
+        "list_deliveries",
+        "read_delivery",
+        "find_events",
+        ANSWER_TOOL,
+      ]);
+      expect(tools.at(-1)?.input_schema).toEqual(REPLY_JSON_SCHEMA);
     }
+  });
+
+  test("its call is the final reply: no further request is sent, and the answer is printed", async () => {
+    const run = await flight(
+      ["ask", "a question", "--log", syntheticLog()],
+      [
+        toolUse("find_events", { type: "orc.friction.noted.v1" }),
+        answerCall(
+          { kind: "answer", text: "One note.", cites: [FRICTION] },
+          "Here is my answer.",
+        ),
+        finalReply({ kind: "not_enough_data", needs: "never sent" }),
+      ],
+    );
+    expect(run.code).toBe(0);
+    expect(run.sent).toHaveLength(2);
+    expect(run.stdout).toBe(`One note.\ncited: ${FRICTION}\n`);
+    expect(run.stderr).toMatch(/calls=2 .* tools=find_events,answer /);
+  });
+
+  test("its call alongside other tools is still the final reply, and those tools are not run", async () => {
+    const both = message(
+      [
+        {
+          type: "tool_use",
+          id: "toolu_test_alongside",
+          name: "describe_log",
+          input: {},
+        },
+        {
+          type: "tool_use",
+          id: "toolu_test_answer",
+          name: "answer",
+          input: { kind: "not_enough_data", needs: "more" },
+        },
+      ],
+      "tool_use",
+    );
+    const run = await flight(
+      ["ask", "a question", "--log", syntheticLog()],
+      [both],
+    );
+    expect(run.code).toBe(0);
+    expect(run.sent).toHaveLength(1);
+    expect(run.stdout).toBe("not enough data yet: more\n");
+  });
+
+  test("its input in the wrong form is rejected, never repaired, and printed at a terminal as JSON", async () => {
+    const run = await flight(
+      ["ask", "a question", "--log", syntheticLog()],
+      [answerCall({ kind: "answer", text: "x" })],
+      { stderrIsTerminal: true },
+    );
+    expect(run.code).toBe(1);
+    expect(run.sent).toHaveLength(1);
+    expect(run.stderr).toContain(
+      "stopped: the model's reply was not in the expected form\n",
+    );
+    expect(run.stderr).toContain(
+      "--- the model's reply (stop_reason: tool_use) ---\n" +
+        '{"kind":"answer","text":"x"}\n' +
+        "--- end of the model's reply ---\n",
+    );
   });
 
   test("the JSON schema names exactly the reply's kinds and fields, and requires only kind", () => {

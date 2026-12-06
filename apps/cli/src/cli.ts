@@ -33,6 +33,7 @@ import {
   sortKeys,
   type AskFailure,
   type AskRecord,
+  type AskStep,
   type LimitOverrides,
   type LogReader,
   type PrepareFailure,
@@ -61,6 +62,12 @@ export interface CliDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly stdout: Output;
   readonly stderr: Output;
+  /**
+   * Whether stderr is an interactive terminal. Only then does `flight ask` print what the model wrote when a
+   * question stops, since that text can repeat the live log's private notes and stderr sent to a file would keep it.
+   * When it is absent the CLI treats stderr as no terminal.
+   */
+  readonly stderrIsTerminal?: boolean | undefined;
   readonly fetch: typeof fetch;
   /** Tests only: limits other than the defaults. */
   readonly limits?: LimitOverrides | undefined;
@@ -281,7 +288,7 @@ async function askCommand(
       return 0;
     }
     deps.stderr.write(`${failureLine(result.error)}\n`);
-    writeRejectedReply(result.error, deps);
+    writeStopDetail(result.error, deps, deps.stderrIsTerminal === true);
     deps.stderr.write(recordLine(result.error.record));
     return result.error.kind === "cancelled" ? EXIT_CANCELLED : 1;
   } finally {
@@ -586,10 +593,64 @@ function failureLine(failure: AskFailure): string {
   }
 }
 
+/** Says on stderr that what the model wrote is not shown, when there is something to show. */
+const NOT_SHOWN =
+  "the model's calls and reply are not shown: stderr is not a terminal\n";
+
+/**
+ * What the model did in a question that stopped, so the stop shows its own cause: each model call's tool calls with
+ * their inputs and any text it wrote, then, for a reply rejected as not in the expected form, that reply as it came.
+ * It follows the failure line, which stays the first line about the failure, and comes before the record line.
+ * A withheld answer's own text stays unshown, as withheld. Nothing is printed for Ctrl-C, which the person asking
+ * chose. When `show` is false, as for `flight ask` with stderr not a terminal, it says only that they are not shown,
+ * since what the model wrote can repeat the log's private notes.
+ */
+function writeStopDetail(
+  failure: AskFailure,
+  deps: CliDeps,
+  show: boolean,
+): void {
+  if (failure.kind === "cancelled") return;
+  if (failure.steps.length === 0 && failure.kind !== "bad_reply") return;
+  if (!show) {
+    deps.stderr.write(NOT_SHOWN);
+    return;
+  }
+  writeSteps(failure.steps, failure.kind === "withheld", deps);
+  writeRejectedReply(failure, deps);
+}
+
+/** Each model call's tool calls and text, between two marker lines; the last call is not shown when `withheld`. */
+function writeSteps(
+  steps: readonly AskStep[],
+  withheld: boolean,
+  deps: CliDeps,
+): void {
+  if (steps.length === 0) return;
+  const lines = [`--- the model's calls (${String(steps.length)}) ---`];
+  steps.forEach((step, at) => {
+    const n = `call ${String(at + 1)}`;
+    if (withheld && at === steps.length - 1) {
+      lines.push(`${n}: the answer, withheld, so not shown`);
+      return;
+    }
+    for (const call of step.tools) {
+      lines.push(
+        `${n}: ${oneLine(call.name)} ${oneLine(JSON.stringify(call.input ?? null))}`,
+      );
+    }
+    const text = clean(step.text).trimEnd();
+    if (text !== "") lines.push(`${n} text: ${text}`);
+    if (step.tools.length === 0 && text === "") lines.push(`${n}: (nothing)`);
+  });
+  lines.push("--- end of the model's calls ---");
+  deps.stderr.write(`${lines.join("\n")}\n`);
+}
+
 /**
  * For a reply rejected as not in the expected form, its text as it came, between two marker lines, so the cause
- * can be seen. It follows the failure line, which stays the first line about the failure. `flight retro` does not
- * call it, since AC13 keeps a rejected retro reply's text off its output.
+ * can be seen. `flight retro` does not call it, since AC13 keeps a rejected retro reply's text off its output;
+ * `flight prepare` does, since its data set is published.
  */
 function writeRejectedReply(
   failure: AskFailure | RetroFailure,
@@ -814,7 +875,8 @@ function prepareFailed(failure: PrepareFailure, deps: CliDeps): number {
       deps.stderr.write(`could not prepare: "${clean(failure.question)}"\n`);
     }
     deps.stderr.write(`${failureLine(failure.failure)}\n`);
-    writeRejectedReply(failure.failure, deps);
+    // Shown wherever stderr goes: the data set is published, so what the model wrote from it is public.
+    writeStopDetail(failure.failure, deps, true);
     deps.stderr.write(recordLine(failure.failure.record));
   } else {
     if (!cancelledRun) deps.stderr.write("could not prepare: the retro\n");

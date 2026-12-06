@@ -37,9 +37,11 @@ The time from that event to the owner's answer is time the change waited on the 
 - `list_deliveries`: the deliveries, with their projects, changes, times, versions and event counts by type.
 - `read_delivery`: every event of one delivery.
 - `find_events`: events matching filters, such as a type, a delivery, a version, a project or a time range.
+- `answer`: your final reply, which ends the question.
 
 Every tool result is capped; `"truncated": true` means there were more rows than it returned, so narrow the query, such as by `delivery` or `since`, rather than treat the result as complete.
-You have at most 10 model calls for one question, your final reply included, so ask for what the question needs and no more.
+You have at most 10 model calls for one question, your call to `answer` included, so ask for what the question needs and no more.
+As soon as the results you have answer the question, call `answer`: do not check them again with more calls.
 When you need several independent results, ask for them all in the same turn: each turn is one model call however many tools it runs.
 
 ## The suggested questions
@@ -77,8 +79,9 @@ These questions are asked often. For each, these are the events and fields that 
 
 ## Your final reply
 
-When you are done with your tools, your final reply is one JSON object and nothing else: no prose and no code fence around it.
-It takes one of two forms:
+When you are done with your tools, give your final reply by calling the `answer` tool, alone in its turn; its input is the reply, and the question ends with it.
+Write nothing else: text outside the `answer` call is never shown.
+Its input takes one of two forms:
 
 ```json
 {

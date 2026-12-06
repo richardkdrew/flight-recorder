@@ -230,10 +230,11 @@ describe("prepareAnswers", () => {
     }
   });
 
-  test("a failing question stops the run, with the records before it", async () => {
+  test("a question failing again on its one retry stops the run, with the records before it and the failed attempt's", async () => {
     const { d, sent, close } = deps([
       notEnough("first"),
       finalReply("not json"),
+      finalReply("still not json"),
       notEnough("never sent"),
     ]);
     try {
@@ -242,8 +243,72 @@ describe("prepareAnswers", () => {
       if (result.ok || result.error.kind !== "question") return;
       expect(result.error.question).toBe(SUGGESTED_QUESTIONS[1]);
       expect(result.error.failure.kind).toBe("bad_reply");
-      expect(result.error.records).toHaveLength(1);
+      if (result.error.failure.kind === "bad_reply") {
+        expect(result.error.failure.text).toBe("still not json");
+      }
+      expect(result.error.records.map((r) => r.outcome)).toEqual([
+        "not_enough_data",
+        "bad_reply",
+      ]);
+      expect(sent).toHaveLength(3);
+    } finally {
+      close();
+    }
+  });
+
+  test("a withheld answer is asked once more, and a retry that passes is written", async () => {
+    const { d, sent, close } = deps([answer("cites nothing", []), ...FULL]);
+    try {
+      const result = await prepareAnswers(d, { events: 7, sha256: "abc" });
+      if (!result.ok) throw new Error(result.error.kind);
+      expect(result.value.prepared.answers[0]).toMatchObject({
+        kind: "answer",
+        text: "two deliveries",
+      });
+      expect(result.value.records.map((r) => r.outcome)[0]).toBe("withheld");
+      expect(result.value.records).toHaveLength(SUGGESTED_QUESTIONS.length + 2);
+      expect(sent).toHaveLength(FULL.length + 1);
+    } finally {
+      close();
+    }
+  });
+
+  test("a failure other than withheld or a bad reply is not tried again", async () => {
+    const { d, sent, close } = deps([
+      toolUse("list_deliveries", {}),
+      toolUse("list_deliveries", {}),
+      ...FULL,
+    ]);
+    try {
+      const result = await prepareAnswers(
+        { ...d, limits: { modelCalls: 2 } },
+        { events: 7, sha256: "abc" },
+      );
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.failure.kind).toBe("call_cap");
+      expect(result.error.records).toEqual([]);
       expect(sent).toHaveLength(2);
+    } finally {
+      close();
+    }
+  });
+
+  test("a retro whose reply is not in the expected form is run once more", async () => {
+    const { d, sent, close } = deps([
+      ...FULL.slice(0, -1),
+      finalReply("not json"),
+      retroReply,
+    ]);
+    try {
+      const result = await prepareAnswers(d, { events: 7, sha256: "abc" });
+      if (!result.ok) throw new Error(result.error.kind);
+      expect(result.value.prepared.retro.kind).toBe("retro");
+      expect(result.value.records.map((r) => r.outcome).slice(-2)).toEqual([
+        "bad_reply",
+        "retro",
+      ]);
+      expect(sent).toHaveLength(FULL.length + 1);
     } finally {
       close();
     }
@@ -276,12 +341,14 @@ describe("flight prepare", () => {
     const out = join(dir, "prepared.json");
     const run = await flight(
       ["prepare", dataSet, out],
-      [...FULL.slice(0, -1), finalReply("not json")],
+      [...FULL.slice(0, -1), finalReply("not json"), finalReply("not json")],
     );
     expect(run.code).toBe(1);
     const lines = run.stderr.split("\n");
     const at = lines.indexOf("could not prepare: the retro");
-    expect(at).toBe(SUGGESTED_QUESTIONS.length);
+    // The questions' record lines, then the first attempt's.
+    expect(at).toBe(SUGGESTED_QUESTIONS.length + 1);
+    expect(lines[at - 1]).toMatch(/outcome=bad_reply$/);
     expect(lines[at + 1]).toBe(
       "stopped: the model's reply was not in the expected form",
     );
@@ -299,7 +366,7 @@ describe("flight prepare", () => {
     const reply = '```json\n{"kind":"not_enough_data","needs":"x"}\n```';
     const run = await flight(
       ["prepare", dataSet, out],
-      [notEnough("first"), finalReply(reply)],
+      [notEnough("first"), finalReply(reply), finalReply(reply)],
     );
     expect(run.code).toBe(1);
     const lines = run.stderr.split("\n");

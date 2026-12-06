@@ -143,7 +143,36 @@ SELECT c.value AS id,
 
 const AnchorRow = z.object({ id: z.string(), event: z.string().nullable() });
 
-/** Answers every suggested question in turn, then runs the retro, stopping at the first failure. */
+/**
+ * The failures a step is tried once more for (AC54, as the owner corrected it): an answer withheld by the citation
+ * check, or a reply not in the expected form. A model's next reply may pass; the cap, the timeout, a failed call
+ * and Ctrl-C would only fail again or are the owner's.
+ */
+const RETRIED_FAILURES: ReadonlySet<string> = new Set([
+  "withheld",
+  "bad_reply",
+]);
+
+/**
+ * Runs `step` and, when it fails in a way `RETRIED_FAILURES` names, runs it once more, unchanged; the failed
+ * attempt's record goes into `records`, since its calls were made. The retry's result is the step's result.
+ */
+async function withOneRetry<T, F extends { readonly kind: string }>(
+  step: () => Promise<Result<T, F>>,
+  recordOf: (failure: F) => AskRecord | RetroRecord | null,
+  records: (AskRecord | RetroRecord)[],
+): Promise<Result<T, F>> {
+  const first = await step();
+  if (first.ok || !RETRIED_FAILURES.has(first.error.kind)) return first;
+  const record = recordOf(first.error);
+  if (record) records.push(record);
+  return step();
+}
+
+/**
+ * Answers every suggested question in turn, then runs the retro, stopping at the first failure; a step that is
+ * withheld or whose reply is not in the expected form is tried once more first.
+ */
 export async function prepareAnswers(
   deps: PrepareDeps,
   dataSet: PreparedDataSet,
@@ -151,14 +180,19 @@ export async function prepareAnswers(
   const records: (AskRecord | RetroRecord)[] = [];
   const outcomes: { question: string; outcome: AskOutcome }[] = [];
   for (const question of SUGGESTED_QUESTIONS) {
-    const result = await ask(question, {
-      log: deps.log,
-      model: deps.model,
-      prompt: deps.askPrompt,
-      clock: deps.clock,
-      signal: deps.signal,
-      limits: deps.limits,
-    });
+    const result = await withOneRetry(
+      () =>
+        ask(question, {
+          log: deps.log,
+          model: deps.model,
+          prompt: deps.askPrompt,
+          clock: deps.clock,
+          signal: deps.signal,
+          limits: deps.limits,
+        }),
+      (failure) => failure.record,
+      records,
+    );
     if (!result.ok) {
       return {
         ok: false,
@@ -174,14 +208,19 @@ export async function prepareAnswers(
     outcomes.push({ question, outcome: result.value });
   }
 
-  const retroResult = await retro({
-    log: deps.log,
-    model: deps.model,
-    prompt: deps.retroPrompt,
-    clock: deps.clock,
-    signal: deps.signal,
-    limits: deps.limits,
-  });
+  const retroResult = await withOneRetry(
+    () =>
+      retro({
+        log: deps.log,
+        model: deps.model,
+        prompt: deps.retroPrompt,
+        clock: deps.clock,
+        signal: deps.signal,
+        limits: deps.limits,
+      }),
+    (failure) => failure.record,
+    records,
+  );
   if (!retroResult.ok) {
     return {
       ok: false,

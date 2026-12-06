@@ -150,7 +150,8 @@ Each event links to the pull request it came from, found by its change's branch 
 - it loads the file into an in-memory SQLite database and runs the same `ask()` and `retro()` as the CLI, so every answer passes the same citation check;
 - it writes one JSON file: each suggested question's answer or "not enough data yet", the retro's facts, causes and what went well, the model and prompt hashes, and the SHA-256 of the data set it came from;
 - every citation carries the timeline anchor of the event it points at, `/timeline/#<event id>`, a delivery id taking its earliest event;
-- any question or retro that ends otherwise writes nothing, and the owner reads the file before copying it to the site's repository; the command never publishes.
+- a question or the retro that is withheld by the citation check, or whose reply is not in the expected form, is sent once more, unchanged;
+- any question or retro that still ends otherwise writes nothing, and the owner reads the file before copying it to the site's repository; the command never publishes.
 
 ## The public site
 

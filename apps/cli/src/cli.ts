@@ -281,6 +281,7 @@ async function askCommand(
       return 0;
     }
     deps.stderr.write(`${failureLine(result.error)}\n`);
+    writeRejectedReply(result.error, deps);
     deps.stderr.write(recordLine(result.error.record));
     return result.error.kind === "cancelled" ? EXIT_CANCELLED : 1;
   } finally {
@@ -585,6 +586,24 @@ function failureLine(failure: AskFailure): string {
   }
 }
 
+/**
+ * For a reply rejected as not in the expected form, its text as it came, between two marker lines, so the cause
+ * can be seen. It follows the failure line, which stays the first line about the failure. `flight retro` does not
+ * call it, since AC13 keeps a rejected retro reply's text off its output.
+ */
+function writeRejectedReply(
+  failure: AskFailure | RetroFailure,
+  deps: CliDeps,
+): void {
+  if (failure.kind !== "bad_reply") return;
+  const text = clean(failure.text).trimEnd();
+  deps.stderr.write(
+    `--- the model's reply (stop_reason: ${oneLine(failure.stopReason ?? "none")}) ---\n` +
+      `${text === "" ? "(no text)" : text}\n` +
+      "--- end of the model's reply ---\n",
+  );
+}
+
 /** The one line about each question or retro (AGENT-APPS.md section 7), without cost for now. */
 export function recordLine(record: AskRecord | RetroRecord): string {
   const fields = [
@@ -795,10 +814,12 @@ function prepareFailed(failure: PrepareFailure, deps: CliDeps): number {
       deps.stderr.write(`could not prepare: "${clean(failure.question)}"\n`);
     }
     deps.stderr.write(`${failureLine(failure.failure)}\n`);
+    writeRejectedReply(failure.failure, deps);
     deps.stderr.write(recordLine(failure.failure.record));
   } else {
     if (!cancelledRun) deps.stderr.write("could not prepare: the retro\n");
     deps.stderr.write(`${retroFailureLine(failure.failure)}\n`);
+    writeRejectedReply(failure.failure, deps);
     if (failure.failure.record) {
       deps.stderr.write(recordLine(failure.failure.record));
     }

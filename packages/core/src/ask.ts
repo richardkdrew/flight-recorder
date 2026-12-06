@@ -5,7 +5,7 @@ import { checkCitations, type CitationFailure } from "./citations.ts";
 import { resolveLimits, type LimitOverrides } from "./limits.ts";
 import type { LogReader } from "./log.ts";
 import { ModelReply, type ModelRunner } from "./model.ts";
-import { parseReply } from "./reply.ts";
+import { parseReply, REPLY_JSON_SCHEMA } from "./reply.ts";
 import type { Result } from "./result.ts";
 import { makeTools } from "./tools.ts";
 
@@ -53,7 +53,12 @@ export type AskFailure = (
   | { readonly kind: "withheld"; readonly failed: readonly CitationFailure[] }
   | { readonly kind: "call_cap"; readonly calls: number }
   | { readonly kind: "timeout"; readonly seconds: number }
-  | { readonly kind: "bad_reply" }
+  | {
+      readonly kind: "bad_reply";
+      /** The final reply's text as it came, so the person asking can see why it was rejected. */
+      readonly text: string;
+      readonly stopReason: string | null;
+    }
   | { readonly kind: "cancelled" }
   | { readonly kind: "model_error"; readonly message: string }
 ) & { readonly record: AskRecord };
@@ -141,6 +146,9 @@ export async function ask(
       system: deps.prompt,
       messages: [{ role: "user", content: questionMessage(question) }],
       tools: makeTools(deps.log, returned),
+      output_config: {
+        format: { type: "json_schema", schema: REPLY_JSON_SCHEMA },
+      },
     },
     signal,
   );
@@ -183,8 +191,11 @@ export async function ask(
   if (cut) return cut;
   if (!final) return stop({ kind: "call_cap", calls: limits.modelCalls });
 
-  const reply = parseReply(finalText(final));
-  if (!reply) return stop({ kind: "bad_reply" });
+  const text = finalText(final);
+  const reply = parseReply(text);
+  if (!reply) {
+    return stop({ kind: "bad_reply", text, stopReason: final.stop_reason });
+  }
   if (reply.kind === "not_enough_data") return done(reply);
 
   const check = await checkCitations(reply.cites, returned, deps.log);

@@ -75,6 +75,7 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
   No tool takes SQL from the model.
 - Every tool returns at most a set number of rows, and every question has a cap on model calls and a timeout, and says so plainly when it hits one.
 - Its final reply is JSON parsed with a schema: an answer with the ids it cites, or "not enough data yet" with what it would need.
+  Each request also gives the API that form as a JSON schema (structured outputs, `output_config.format`), so the model writes only the JSON, never prose or a code fence around it; the core's own schema still checks the reply, and a reply that fails it is rejected, its text printed on stderr.
 - It runs on the Anthropic TypeScript SDK's tool runner, which works the same in Node and in Cloudflare Workers.
   The runtime passes the runner into the core, which steps it one model call at a time, so the core counts the calls, applies the timeout and records which ids each tool returned.
   The core does not import the SDK itself, because the SDK's types bring in Node's (ADR 0001).

@@ -282,7 +282,48 @@ describe("flight prepare", () => {
     expect(lines[at + 1]).toBe(
       "stopped: the model's reply was not in the expected form",
     );
+    expect(lines.slice(at + 2, at + 5)).toEqual([
+      "--- the model's reply (stop_reason: end_turn) ---",
+      "not json",
+      "--- end of the model's reply ---",
+    ]);
     expect(readdirSync(dir)).toEqual([]);
+  });
+
+  test("a question's rejected reply is printed after flight ask's line, so the cause can be seen", async () => {
+    const dataSet = writeDataSet(jsonl(LINES));
+    const out = join(tempDir(), "prepared.json");
+    const reply = '```json\n{"kind":"not_enough_data","needs":"x"}\n```';
+    const run = await flight(
+      ["prepare", dataSet, out],
+      [notEnough("first"), finalReply(reply)],
+    );
+    expect(run.code).toBe(1);
+    const lines = run.stderr.split("\n");
+    const at = lines.indexOf(`could not prepare: "${SUGGESTED_QUESTIONS[1]}"`);
+    expect(at).toBeGreaterThan(0);
+    expect(lines.slice(at + 1, at + 7)).toEqual([
+      "stopped: the model's reply was not in the expected form",
+      "--- the model's reply (stop_reason: end_turn) ---",
+      "```json",
+      '{"kind":"not_enough_data","needs":"x"}',
+      "```",
+      "--- end of the model's reply ---",
+    ]);
+    expect(lines[at + 7]).toMatch(/^flight: model=.* outcome=bad_reply$/);
+    expect(existsSync(out)).toBe(false);
+  });
+
+  test("every question's requests ask for the reply's JSON schema, and the retro's do not", async () => {
+    const dataSet = writeDataSet(jsonl(LINES));
+    const run = await flight(
+      ["prepare", dataSet, join(tempDir(), "prepared.json")],
+      FULL,
+    );
+    expect(run.code).toBe(0);
+    const formats = run.sent.map((r) => r.body["output_config"]);
+    expect(formats.slice(0, -1).every((f) => f !== undefined)).toBe(true);
+    expect(formats.at(-1)).toBeUndefined();
   });
 
   test("it refuses to write over the data set, sending nothing", async () => {

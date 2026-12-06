@@ -5,8 +5,9 @@ import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import * as z from "zod";
 
-import { ASK_PROMPT_URL, MODEL } from "@flight/core";
+import { ASK_PROMPT_URL, MODEL, Reply, REPLY_JSON_SCHEMA } from "@flight/core";
 
 import { clean } from "../src/cli.ts";
 import { flight, syntheticLog, tempDir } from "./harness.ts";
@@ -232,6 +233,88 @@ describe("the final reply's form", () => {
       "stopped: the model's reply was not in the expected form",
     );
     expect(run.stdout).toBe("");
+  });
+
+  test("a rejected reply's text is printed on stderr after the failure line, before the record line", async () => {
+    const text = 'I now have what I need.\n\n{"kind":"answer"}\u001b[31m';
+    const run = await flight(
+      ["ask", "a question", "--log", syntheticLog()],
+      [finalReply(text)],
+    );
+    expect(run.code).toBe(1);
+    expect(run.stderr).toBe(
+      "stopped: the model's reply was not in the expected form\n" +
+        "--- the model's reply (stop_reason: end_turn) ---\n" +
+        'I now have what I need.\n\n{"kind":"answer"}[31m\n' +
+        "--- end of the model's reply ---\n" +
+        run.stderr.slice(run.stderr.indexOf("flight: model=")),
+    );
+    expect(run.stderr).toMatch(/\nflight: model=\S+ .* outcome=bad_reply\n$/);
+  });
+
+  test("an empty rejected reply says it had no text", async () => {
+    const run = await flight(
+      ["ask", "a question", "--log", syntheticLog()],
+      [finalReply("")],
+    );
+    expect(run.stderr).toContain(
+      "--- the model's reply (stop_reason: end_turn) ---\n(no text)\n--- end of the model's reply ---\n",
+    );
+  });
+
+  test("other failures print no reply", async () => {
+    const run = await flight(
+      ["ask", "a question", "--log", syntheticLog()],
+      [
+        finalReply({
+          kind: "answer",
+          text: "WITHHELD-TEXT",
+          cites: ["0".repeat(32)],
+        }),
+      ],
+    );
+    expect(run.code).toBe(1);
+    expect(run.stderr).not.toContain("the model's reply (");
+    expect(run.stderr).not.toContain("WITHHELD-TEXT");
+  });
+
+  test("every call asks the API for the reply's JSON schema", async () => {
+    const run = await flight(
+      ["ask", "a question", "--log", syntheticLog()],
+      [
+        toolUse("describe_log", {}),
+        finalReply({ kind: "not_enough_data", needs: "more" }),
+      ],
+    );
+    expect(run.code).toBe(0);
+    expect(run.sent).toHaveLength(2);
+    for (const request of run.sent) {
+      expect(request.body["output_config"]).toEqual({
+        format: { type: "json_schema", schema: REPLY_JSON_SCHEMA },
+      });
+    }
+  });
+
+  test("the JSON schema names exactly the reply's kinds and fields, and requires only kind", () => {
+    const fields = new Set(
+      Reply.options.flatMap((option) => Object.keys(option.shape)),
+    );
+    const schema = z
+      .object({
+        properties: z.record(
+          z.string(),
+          z.looseObject({ enum: z.unknown().optional() }),
+        ),
+        required: z.unknown(),
+        additionalProperties: z.unknown(),
+      })
+      .parse(REPLY_JSON_SCHEMA);
+    expect(new Set(Object.keys(schema.properties))).toEqual(fields);
+    expect(schema.properties["kind"]?.enum).toEqual(
+      Reply.options.map((option) => option.shape.kind.value),
+    );
+    expect(schema.required).toEqual(["kind"]);
+    expect(schema.additionalProperties).toBe(false);
   });
 });
 

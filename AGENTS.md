@@ -78,7 +78,15 @@ Read `docs/ARCHITECTURE.md` and `docs/adr/` first; these are the things they do 
   On a failure the order is the earlier steps' record lines, `could not prepare: ...`, the `flight ask` or `flight retro` failure line, then the failed step's record line; AC54 reads the line right after `could not prepare:`. Ctrl-C prints no `could not prepare:` line, only `stopped: cancelled`.
 - The links are worked out after every step, with one query (`ANCHORS_SQL`) over every cited id; an id with no event throws, since the citation checks should make that impossible (AC59).
 - `--since` is refused for every command but `retro` and `propose` before the command is chosen, which is how `flight prepare --since` exits 2; `--log` is refused in the `prepare` branch itself.
-- `flight prepare` has not been run against the live model or the site's real data set while building (the engineering agent may not spend); try it on the Mac with `flight prepare ../flight-recorder-site/data/events.jsonl <file>`.
+- `flight prepare` has not been run against the live model while building (the engineering agent may not spend, and has no key); try it on the Mac with `flight prepare ../flight-recorder-site/data/events.jsonl <file>`.
+  The site's data set (SHA-256 `8393462a...`) does load: `dist/flight prepare` on it gets as far as `ANTHROPIC_API_KEY is not set`.
+- The owner's first real run stopped on the first question with `bad_reply` after 7 calls, and nothing showed the reply.
+  Now `ask()` sends `REPLY_JSON_SCHEMA` (`reply.ts`) as `output_config.format` with every request, so the API makes the final text one JSON object; the likeliest cause was prose or a code fence around the JSON after a run of tool calls, but the real reply was never seen.
+  The schema is one object with only `kind` required and no string lengths, since a union at the top and `minLength` are not what structured outputs promise; `Reply` still checks which fields go with which kind. A unit test keeps the two schemas' fields and kinds the same.
+  The retro and the proposal send no such schema (their replies were never rejected live, and the spec kept them unchanged).
+- A reply rejected as `bad_reply` now carries its `text` and `stopReason`, and `flight ask` and `flight prepare` (its questions and its retro) print it on stderr between `--- the model's reply (stop_reason: ...) ---` and `--- end of the model's reply ---`, after the failure line and before the record line.
+  `flight retro` and `flight propose` do not: AC13 fails if a rejected retro reply's text reaches stderr. The failure line must stay the first line after `could not prepare:` (AC54) and the first non-record line of `flight ask` (AC54's comparison run).
+  On the live log a printed reply could hold private detail; it goes only to the owner's terminal, never to a file.
 
 ## Tests
 

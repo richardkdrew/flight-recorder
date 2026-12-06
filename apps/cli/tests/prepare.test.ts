@@ -13,6 +13,8 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
 import {
+  ask,
+  ASK_PROMPT_URL,
   prepareAnswers,
   sortKeys,
   SUGGESTED_QUESTIONS,
@@ -23,7 +25,7 @@ import { isSameFile } from "../src/cli.ts";
 import { linesOf, openDataSet, parseLine } from "../src/data-set.ts";
 import { anthropicRunner } from "../src/model.ts";
 import { API_KEY, flight, hex32, tempDir } from "./harness.ts";
-import { finalReply, replay, toolUse } from "./replay.ts";
+import { finalReply, replay, toolResults, toolUse } from "./replay.ts";
 
 const D1 = hex32("d1");
 const D2 = hex32("d2");
@@ -360,4 +362,107 @@ test("isSameFile finds one file by its resolved path or a hard link, and tells t
   expect(isSameFile(join(dir, "b"), a)).toBe(true);
   expect(isSameFile(join(dir, "c"), a)).toBe(false);
   expect(isSameFile(join(dir, "missing"), a)).toBe(false);
+});
+
+describe("the ask prompt and the suggested questions (issue #9)", () => {
+  const prompt = readFileSync(ASK_PROMPT_URL, "utf8");
+
+  test("it says how to answer each suggested question, word for word", () => {
+    for (const question of SUGGESTED_QUESTIONS) {
+      expect(prompt).toContain(`"${question}"`);
+    }
+  });
+
+  test("it names orc's real values, as the retro's prompt does", () => {
+    const values = [
+      // orc.agent.finished.v1 agent and outcome
+      "`design`",
+      "`spec-review`",
+      "`test`",
+      "`engineering`",
+      "`code-review`",
+      "`timed out`",
+      // orc.command.finished.v1 command and outcome
+      "`run`",
+      "`send-back`",
+      "`stopped`",
+      // orc.review.recorded.v1 and orc.checks.recorded.v1
+      "`changes_requested`",
+      "`blocking`",
+      "`passed`",
+      // orc.run.escalated.v1 kind
+      "`build attempts`",
+      "`rules`",
+      "`review rounds`",
+      "`frozen tests`",
+      // orc.owner.decided.v1 decision and orc.owner.judged.v1 verdict
+      "`approved`",
+      "`answered`",
+      "`reopened`",
+      "`allowed`",
+      "`allowed past review`",
+      "`sent back`",
+      "`corrected tests`",
+      "`accepted`",
+      "`released`",
+      "`merged`",
+      "`works`",
+      "`problems`",
+    ];
+    for (const value of values) expect(prompt).toContain(value);
+    expect(prompt).toContain(
+      "A build attempt is one `orc.agent.finished.v1` with `agent` `engineering`",
+    );
+  });
+
+  test("tools asked for in one turn all run, and the turn is one model call", async () => {
+    const opened = openDataSet(writeDataSet(jsonl(LINES)));
+    if (!opened.ok) throw new Error(opened.error.kind);
+    const several = {
+      ...toolUse("find_events", { type: "orc.owner.decided.v1" }),
+      content: [
+        {
+          type: "tool_use",
+          id: "toolu_several_1",
+          name: "find_events",
+          input: { type: "orc.owner.decided.v1" },
+        },
+        {
+          type: "tool_use",
+          id: "toolu_several_2",
+          name: "find_events",
+          input: { type: "orc.command.finished.v1", delivery: D1 },
+        },
+        {
+          type: "tool_use",
+          id: "toolu_several_3",
+          name: "list_deliveries",
+          input: {},
+        },
+      ],
+    };
+    const model = replay([several, answer("accepted twice", [hex32("a3")])]);
+    try {
+      const result = await ask("Which changes were accepted?", {
+        log: opened.value.log.reader,
+        model: anthropicRunner(API_KEY, model.fetch),
+        prompt,
+        clock: () => 0,
+      });
+      if (!result.ok) throw new Error(result.error.kind);
+      expect(result.value.record.calls).toBe(2);
+      expect(result.value.record.tools).toEqual([
+        "find_events",
+        "find_events",
+        "list_deliveries",
+      ]);
+      const second = model.sent[1];
+      if (!second) throw new Error("no second request");
+      const results = toolResults(second);
+      expect(results).toHaveLength(3);
+      expect(results.every((r) => !r.isError)).toBe(true);
+    } finally {
+      opened.value.log.close();
+    }
+  });
 });

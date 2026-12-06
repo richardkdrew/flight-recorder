@@ -87,6 +87,12 @@ Read `docs/ARCHITECTURE.md` and `docs/adr/` first; these are the things they do 
 - A reply rejected as `bad_reply` now carries its `text` and `stopReason`, and `flight ask` and `flight prepare` (its questions and its retro) print it on stderr between `--- the model's reply (stop_reason: ...) ---` and `--- end of the model's reply ---`, after the failure line and before the record line.
   `flight retro` and `flight propose` do not: AC13 fails if a rejected retro reply's text reaches stderr. The failure line must stay the first line after `could not prepare:` (AC54) and the first non-record line of `flight ask` (AC54's comparison run).
   On the live log a printed reply could hold private detail; it goes only to the owner's terminal, never to a file.
+- The owner's second real run reached the 10-call cap on the first question: the model called `describe_log` five times and never found how build attempts are recorded (issue #9).
+  `ask.md` now names orc's values, as `retro.md` does, and for each of `SUGGESTED_QUESTIONS`, quoted word for word, the events, fields and calls that answer it; a unit test in `prepare.test.ts` fails if a question or a value goes missing, so change a question in both places.
+  A build attempt is an `engineering` agent run, as the retro counts it; orc records no other event for one.
+  The recipes ask for independent results in one turn, which is one model call however many tools it runs (also tested), so each question needs at most 4 calls.
+  On the site's data set (237 events) every call they name returns whole, the largest being `read_delivery` of flight-retro at 23.6 KB; `find_events` of every `orc.agent.finished.v1` is cut at 64 of 73 rows, which is why the build-attempts recipe counts delivery by delivery. A much larger data set will cut the by-type calls too.
+  The live model has not been run on the new prompt (no key, no spending while building), and there is no `make eval` yet.
 
 ## Tests
 

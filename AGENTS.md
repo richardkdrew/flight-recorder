@@ -70,7 +70,19 @@ Read `docs/ARCHITECTURE.md` and `docs/adr/` first; these are the things they do 
 - Because it replaces <file>, the command first refuses (exit 1, before opening the log or running `gh`) a <file> that `isLogFile()` finds is the log or its `-wal`, `-shm` or `-journal` file: by resolved path, or, where both exist, by device and inode, which catches links and another case of the name on macOS's case-insensitive disk. Without it, `flight export ~/.local/state/orc/events.db` would replace the log with JSONL.
 - `gh pr list --state all --json number,headRefName` printing a JSON list with those two keys was not run while building (the engineering agent may not run `gh`); check it on the owner's Mac.
 
+## The prepared answers
+
+- `flight prepare` (ADR 0010) reads the data set in `apps/cli/src/data-set.ts` into a `:memory:` database through `eventsTable()` (`seed.ts`, shared with `flight seed`) and wraps it with `wrapLog()` (`sqlite-log.ts`, shared with `openLog()`).
+  A line is checked and inserted before the next is read, so the first bad line in file order is the one reported; a repeated id is caught as the insert throwing on the `UNIQUE` id, and any insert error counts as that line not being an event.
+- `prepareAnswers()` (`packages/core/src/prepare.ts`) returns the record of each step rather than printing as it goes, so the CLI prints the `flight: model=` lines only once the run ends: a full run is quiet on stderr for its minutes.
+  On a failure the order is the earlier steps' record lines, `could not prepare: ...`, the `flight ask` or `flight retro` failure line, then the failed step's record line; AC54 reads the line right after `could not prepare:`. Ctrl-C prints no `could not prepare:` line, only `stopped: cancelled`.
+- The links are worked out after every step, with one query (`ANCHORS_SQL`) over every cited id; an id with no event throws, since the citation checks should make that impossible (AC59).
+- `--since` is refused for every command but `retro` and `propose` before the command is chosen, which is how `flight prepare --since` exits 2; `--log` is refused in the `prepare` branch itself.
+- `flight prepare` has not been run against the live model or the site's real data set while building (the engineering agent may not spend); try it on the Mac with `flight prepare ../flight-recorder-site/data/events.jsonl <file>`.
+
 ## Tests
+
+- `hex32()` in `apps/cli/tests/harness.ts` only pads its prefix with zeros, so a label such as `n1` gives an id that is not hex and fails the published format; use labels of hex digits.
 
 - Unit tests live in `apps/cli/tests`, including those of the core's behaviour: the core's tsconfig covers only `src`, and its tests need `node:sqlite` to run the core's queries.
 - `apps/cli/tests/recordings/*.json` are the recorded cases. A case with `hand_written: false` is refreshed by `make record`; `recorded_at: null` means it has never been recorded from the live model, and its responses were written by hand in the recorded form.

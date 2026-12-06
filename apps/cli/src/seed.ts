@@ -61,6 +61,29 @@ export function readDataSet(text: string): DataSetEvent[] {
     });
 }
 
+/**
+ * Creates the events table and its indexes in `db`, and gives the insert of one event, so `flight seed` and
+ * `flight prepare`'s in-memory log are shaped alike. The insert throws on an id already in the table.
+ */
+export function eventsTable(db: DatabaseSync): (e: DataSetEvent) => void {
+  db.exec(SCHEMA);
+  const insert = db.prepare(
+    "INSERT INTO events (id, time, type, project, change, delivery, source, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  );
+  return (e) => {
+    insert.run(
+      e.id,
+      e.time,
+      e.type,
+      e.project,
+      e.change,
+      e.delivery,
+      e.source,
+      JSON.stringify(e.data),
+    );
+  };
+}
+
 export type SeedFailure =
   | { readonly kind: "exists" }
   | { readonly kind: "unwritable"; readonly message: string };
@@ -88,23 +111,9 @@ export function seed(
     const db = new DatabaseSync(path);
     try {
       db.exec("PRAGMA journal_mode = WAL");
-      db.exec(SCHEMA);
-      const insert = db.prepare(
-        "INSERT INTO events (id, time, type, project, change, delivery, source, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      );
+      const insert = eventsTable(db);
       db.exec("BEGIN");
-      for (const e of events) {
-        insert.run(
-          e.id,
-          e.time,
-          e.type,
-          e.project,
-          e.change,
-          e.delivery,
-          e.source,
-          JSON.stringify(e.data),
-        );
-      }
+      for (const e of events) insert(e);
       db.exec("COMMIT");
     } finally {
       db.close();

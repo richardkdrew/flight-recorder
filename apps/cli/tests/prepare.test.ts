@@ -1,0 +1,322 @@
+// The prepared answers (ADR 0010): reading a published data set into an in-memory log, `prepareAnswers` and its
+// links on the timeline, and what `flight prepare` checks, prints and writes.
+
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  linkSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+
+import {
+  prepareAnswers,
+  sortKeys,
+  SUGGESTED_QUESTIONS,
+  type PrepareDeps,
+} from "@flight/core";
+
+import { isSameFile } from "../src/cli.ts";
+import { linesOf, openDataSet, parseLine } from "../src/data-set.ts";
+import { anthropicRunner } from "../src/model.ts";
+import { API_KEY, flight, hex32, tempDir } from "./harness.ts";
+import { finalReply, replay, toolUse } from "./replay.ts";
+
+const D1 = hex32("d1");
+const D2 = hex32("d2");
+const PR = "https://github.com/richardkdrew/flight-recorder/pull/";
+const ACCEPTED = { decision: "accepted" };
+
+function line(
+  id: string,
+  time: string,
+  delivery: string | null,
+  type = "orc.command.finished.v1",
+  data: Record<string, unknown> = { command: "build" },
+): Record<string, unknown> {
+  return {
+    change: delivery === null ? null : `change-${delivery.slice(0, 2)}`,
+    data,
+    delivery,
+    id: hex32(id),
+    project: "flight-recorder",
+    pull_request: delivery === null ? null : `${PR}1`,
+    source: "orc@" + "1".repeat(40),
+    time: `2026-11-01T${time}:00+00:00`,
+    type,
+  };
+}
+
+// D1's earliest event is its second line (a2); D2's two earliest share a time, so the earlier line (b1) wins.
+const LINES = [
+  line("a1", "10:00", D1),
+  line("a2", "09:00", D1),
+  line("a3", "11:00", D1, "orc.owner.decided.v1", ACCEPTED),
+  line("b1", "12:00", D2),
+  line("b2", "12:00", D2),
+  line("b3", "13:00", D2, "orc.owner.decided.v1", ACCEPTED),
+  line("c1", "14:00", null, "orc.friction.noted.v1", { note: "slow" }),
+];
+
+const jsonl = (lines: readonly Record<string, unknown>[]): string =>
+  lines.map((l) => JSON.stringify(l)).join("\n") + "\n";
+
+function writeDataSet(text: string): string {
+  const path = join(tempDir(), "events.jsonl");
+  writeFileSync(path, text);
+  return path;
+}
+
+const answer = (text: string, cites: string[]) =>
+  finalReply({ kind: "answer", text, cites });
+const notEnough = (needs: string) =>
+  finalReply({ kind: "not_enough_data", needs });
+const retroReply = finalReply({
+  kind: "retro",
+  causes: [{ text: "builds waited", cites: [hex32("a1"), D2] }],
+  went_well: [{ text: "accepted first time", cites: [D1] }],
+});
+
+/** A full run's replies: the first question answers citing both deliveries, the rest have not enough data. */
+const FULL = [
+  toolUse("list_deliveries", {}),
+  toolUse("read_delivery", { delivery: D2 }),
+  answer("two deliveries", [D1, hex32("b2"), D2]),
+  ...SUGGESTED_QUESTIONS.slice(1).map((_, i) =>
+    notEnough(`needs ${String(i)}`),
+  ),
+  retroReply,
+];
+
+describe("reading a published data set", () => {
+  test("lines are split on newlines, dropping only the empty text after a final newline", () => {
+    expect(linesOf("")).toEqual([]);
+    expect(linesOf("a\nb\n")).toEqual(["a", "b"]);
+    expect(linesOf("a\nb")).toEqual(["a", "b"]);
+    expect(linesOf("a\n\n")).toEqual(["a", ""]);
+    expect(linesOf("\n")).toEqual([""]);
+  });
+
+  test("a line must be a strict published event of flight-recorder", () => {
+    const good = JSON.stringify(LINES[0]);
+    expect(parseLine(good)?.id).toBe(hex32("a1"));
+    expect(parseLine("  ")).toBeNull();
+    expect(parseLine("{")).toBeNull();
+    expect(parseLine(JSON.stringify({ ...LINES[0], seq: 1 }))).toBeNull();
+    expect(
+      parseLine(JSON.stringify({ ...LINES[0], project: "tide-tables" })),
+    ).toBeNull();
+    expect(
+      parseLine(
+        JSON.stringify({
+          ...LINES[0],
+          pull_request: "https://github.com/x/y/pull/1",
+        }),
+      ),
+    ).toBeNull();
+    const { pull_request: _pr, ...withoutPr } = LINES[0] ?? {};
+    expect(parseLine(JSON.stringify(withoutPr))).toBeNull();
+  });
+
+  test("it loads the events in file order into a read-only log, without pull_request, with the bytes' hash", async () => {
+    const text = jsonl(LINES);
+    const opened = openDataSet(writeDataSet(text));
+    if (!opened.ok) throw new Error(opened.error.kind);
+    try {
+      expect(opened.value.events).toBe(LINES.length);
+      expect(opened.value.sha256).toBe(
+        createHash("sha256").update(text).digest("hex"),
+      );
+      const rows = await opened.value.log.reader.all(
+        "SELECT * FROM events ORDER BY seq",
+        [],
+      );
+      expect(rows.map((r) => r["id"])).toEqual(LINES.map((l) => l["id"]));
+      expect(Object.keys(rows[0] ?? {})).not.toContain("pull_request");
+      await expect(
+        opened.value.log.reader.all("DELETE FROM events", []),
+      ).rejects.toThrow();
+    } finally {
+      opened.value.log.close();
+    }
+  });
+
+  test("it reports a missing file, an empty one, and the first bad line, counting from 1", () => {
+    expect(openDataSet(join(tempDir(), "none.jsonl"))).toEqual({
+      ok: false,
+      error: { kind: "missing" },
+    });
+    expect(openDataSet(writeDataSet(""))).toEqual({
+      ok: false,
+      error: { kind: "empty" },
+    });
+    const repeated = jsonl([...LINES, { ...LINES[6], id: hex32("a2") }]);
+    expect(openDataSet(writeDataSet(repeated))).toEqual({
+      ok: false,
+      error: { kind: "bad_line", line: LINES.length + 1 },
+    });
+    expect(openDataSet(writeDataSet(`${jsonl(LINES)}\n`))).toEqual({
+      ok: false,
+      error: { kind: "bad_line", line: LINES.length + 1 },
+    });
+  });
+});
+
+describe("prepareAnswers", () => {
+  function deps(responses: Record<string, unknown>[]) {
+    const opened = openDataSet(writeDataSet(jsonl(LINES)));
+    if (!opened.ok) throw new Error(opened.error.kind);
+    const model = replay(responses);
+    const d: PrepareDeps = {
+      log: opened.value.log.reader,
+      model: anthropicRunner(API_KEY, model.fetch),
+      askPrompt: "ask prompt",
+      retroPrompt: "retro prompt",
+      clock: () => 0,
+    };
+    const { log } = opened.value;
+    return {
+      d,
+      sent: model.sent,
+      close: () => {
+        log.close();
+      },
+    };
+  }
+
+  test("it links an event id to itself and a delivery id to its earliest event, by time then line", async () => {
+    const { d, close } = deps(FULL);
+    try {
+      const result = await prepareAnswers(d, { events: 7, sha256: "abc" });
+      if (!result.ok) throw new Error(result.error.kind);
+      const { prepared, records } = result.value;
+      expect(prepared.answers[0]).toEqual({
+        kind: "answer",
+        question: SUGGESTED_QUESTIONS[0],
+        text: "two deliveries",
+        cites: [
+          { id: D1, href: `/timeline/#${hex32("a2")}` },
+          { id: hex32("b2"), href: `/timeline/#${hex32("b2")}` },
+          { id: D2, href: `/timeline/#${hex32("b1")}` },
+        ],
+      });
+      expect(prepared.answers[1]).toEqual({
+        kind: "not_enough_data",
+        question: SUGGESTED_QUESTIONS[1],
+        needs: "needs 0",
+      });
+      if (prepared.retro.kind !== "retro") throw new Error("not a retro");
+      expect(prepared.retro.causes[0]?.cites).toEqual([
+        { id: hex32("a1"), href: `/timeline/#${hex32("a1")}` },
+        { id: D2, href: `/timeline/#${hex32("b1")}` },
+      ]);
+      expect(prepared.retro.wentWell[0]?.cites).toEqual([
+        { id: D1, href: `/timeline/#${hex32("a2")}` },
+      ]);
+      expect(prepared.retro).not.toHaveProperty("record");
+      expect(prepared.dataSet).toEqual({ events: 7, sha256: "abc" });
+      expect(prepared.prompts.ask).toBe(
+        createHash("sha256").update("ask prompt").digest("hex"),
+      );
+      expect(records).toHaveLength(SUGGESTED_QUESTIONS.length + 1);
+    } finally {
+      close();
+    }
+  });
+
+  test("a failing question stops the run, with the records before it", async () => {
+    const { d, sent, close } = deps([
+      notEnough("first"),
+      finalReply("not json"),
+      notEnough("never sent"),
+    ]);
+    try {
+      const result = await prepareAnswers(d, { events: 7, sha256: "abc" });
+      expect(result.ok).toBe(false);
+      if (result.ok || result.error.kind !== "question") return;
+      expect(result.error.question).toBe(SUGGESTED_QUESTIONS[1]);
+      expect(result.error.failure.kind).toBe("bad_reply");
+      expect(result.error.records).toHaveLength(1);
+      expect(sent).toHaveLength(2);
+    } finally {
+      close();
+    }
+  });
+});
+
+describe("flight prepare", () => {
+  test("it writes the sorted, two-space indented file and prints the summary", async () => {
+    const dataSet = writeDataSet(jsonl(LINES));
+    const out = join(tempDir(), "prepared.json");
+    const run = await flight(["prepare", dataSet, out], FULL);
+    expect(run.stderr).not.toContain("could not prepare");
+    expect(run.code).toBe(0);
+    const text = readFileSync(out, "utf8");
+    expect(text).toBe(
+      `${JSON.stringify(sortKeys(JSON.parse(text)), null, 2)}\n`,
+    );
+    expect(run.stdout).toBe(
+      `prepared ${String(SUGGESTED_QUESTIONS.length)} answers and the retro from ${String(LINES.length)} events of ${dataSet} into ${out}\n` +
+        "nothing is published: read it, then copy it to the site's repository yourself\n",
+    );
+    expect(
+      run.stderr.split("\n").filter((l) => l.startsWith("flight: model=")),
+    ).toHaveLength(SUGGESTED_QUESTIONS.length + 1);
+  });
+
+  test("a failing retro writes nothing and says so after its record lines", async () => {
+    const dataSet = writeDataSet(jsonl(LINES));
+    const dir = tempDir();
+    const out = join(dir, "prepared.json");
+    const run = await flight(
+      ["prepare", dataSet, out],
+      [...FULL.slice(0, -1), finalReply("not json")],
+    );
+    expect(run.code).toBe(1);
+    const lines = run.stderr.split("\n");
+    const at = lines.indexOf("could not prepare: the retro");
+    expect(at).toBe(SUGGESTED_QUESTIONS.length);
+    expect(lines[at + 1]).toBe(
+      "stopped: the model's reply was not in the expected form",
+    );
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  test("it refuses to write over the data set, sending nothing", async () => {
+    const dataSet = writeDataSet(jsonl(LINES));
+    const run = await flight(["prepare", dataSet, dataSet], FULL);
+    expect(run.code).toBe(1);
+    expect(run.sent).toHaveLength(0);
+    expect(run.stderr).toContain("is the data set");
+  });
+
+  test("it takes exactly two files and no flags", async () => {
+    const dataSet = writeDataSet(jsonl(LINES));
+    for (const argv of [
+      ["prepare", dataSet],
+      ["prepare", dataSet, "a.json", "b.json"],
+      ["prepare", dataSet, "a.json", "--log", "x.db"],
+      ["prepare", dataSet, "a.json", "--since", "2026-11-01"],
+    ]) {
+      const run = await flight(argv, FULL);
+      expect(run.code).toBe(2);
+      expect(run.stderr).toContain("flight prepare <data set> <file>");
+      expect(existsSync("a.json")).toBe(false);
+    }
+  });
+});
+
+test("isSameFile finds one file by its resolved path or a hard link, and tells two files apart", () => {
+  const dir = tempDir();
+  const a = join(dir, "a");
+  writeFileSync(a, "x");
+  linkSync(a, join(dir, "b"));
+  writeFileSync(join(dir, "c"), "x");
+  expect(isSameFile(a, join(dir, ".", "a"))).toBe(true);
+  expect(isSameFile(join(dir, "b"), a)).toBe(true);
+  expect(isSameFile(join(dir, "c"), a)).toBe(false);
+  expect(isSameFile(join(dir, "missing"), a)).toBe(false);
+});

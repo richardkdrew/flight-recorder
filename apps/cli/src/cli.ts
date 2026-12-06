@@ -21,6 +21,7 @@ import {
   PUBLISHED_PROJECT,
   isDay,
   NO_CAUSE_TO_PROPOSE,
+  prepareAnswers,
   propose,
   PROPOSE_PROMPT_URL,
   renderProposal,
@@ -29,10 +30,13 @@ import {
   retro,
   RETRO_DATA_LIMIT_BYTES,
   RETRO_PROMPT_URL,
+  sortKeys,
   type AskFailure,
   type AskRecord,
   type LimitOverrides,
   type LogReader,
+  type PrepareFailure,
+  type PrepareRecords,
   type PrivateDetail,
   type ProposalFailure,
   type PullRequest,
@@ -44,6 +48,7 @@ import {
 } from "@flight/core";
 
 import { clock, loadConfig } from "./config.ts";
+import { openDataSet } from "./data-set.ts";
 import { anthropicRunner } from "./model.ts";
 import { loadDataSet, seed } from "./seed.ts";
 import { openLog } from "./sqlite-log.ts";
@@ -100,6 +105,7 @@ const USAGE = `usage: flight ask "<question>" [--log <file>]
        flight propose [--since <YYYY-MM-DD>] [--log <file>]
        flight seed <file>
        flight export <file> [--log <file>]
+       flight prepare <data set> <file>
 
   ask      answers a question about the factory's deliveries from its event log, which it only reads:
            by default $XDG_STATE_HOME/orc/events.db, or ~/.local/state/orc/events.db
@@ -110,6 +116,8 @@ const USAGE = `usage: flight ask "<question>" [--log <file>]
   seed     writes the synthetic data set into a new log at <file>
   export   writes ${PUBLISHED_PROJECT}'s own events from the log to <file>, private detail removed and each
            linked to its pull request on ${FLIGHT_RECORDER_REPO}; it never commits the file
+  prepare  answers the site's suggested questions and runs the retro over a published data set, as
+           export writes it, and writes them to <file> as JSON; it never publishes the file
 `;
 
 const EXIT_CANCELLED = 130;
@@ -208,6 +216,23 @@ export async function runCli(
       );
     }
     return exportCommand(file, values.log, deps);
+  }
+  if (command === "prepare") {
+    const [dataSet, file, ...extra] = rest;
+    if (
+      dataSet === undefined ||
+      dataSet === "" ||
+      file === undefined ||
+      file === "" ||
+      extra.length > 0 ||
+      values.log !== undefined
+    ) {
+      return usageError(
+        deps,
+        "prepare takes two files and no flags: flight prepare <data set> <file>",
+      );
+    }
+    return prepareCommand(dataSet, file, deps);
   }
   return usageError(
     deps,
@@ -649,7 +674,11 @@ async function exportCommand(
     }
   }
   const exported = result.value;
-  const written = replaceFile(file, `${exported.lines.join("\n")}\n`);
+  const written = replaceFile(
+    file,
+    `${exported.lines.join("\n")}\n`,
+    ".flight-export-",
+  );
   if (!written.ok) {
     deps.stderr.write(
       `flight: could not write ${clean(file)}: ${oneLine(written.message)}\n`,
@@ -666,6 +695,115 @@ async function exportCommand(
   ];
   deps.stdout.write(`${lines.join("\n")}\n`);
   return 0;
+}
+
+/**
+ * `flight prepare <data set> <file>`: answers the suggested questions and runs the retro over a published data
+ * set, and writes them to `file` as one JSON object (ADR 0010). It writes nothing else, and never publishes.
+ */
+async function prepareCommand(
+  dataSetPath: string,
+  file: string,
+  deps: CliDeps,
+): Promise<number> {
+  const config = loadConfig(deps.env);
+  const opened = openDataSet(dataSetPath);
+  if (!opened.ok) {
+    const failure = opened.error;
+    switch (failure.kind) {
+      case "missing":
+        deps.stderr.write(`flight: no data set at ${clean(dataSetPath)}\n`);
+        return 1;
+      case "unreadable":
+        deps.stderr.write(
+          `flight: could not read ${clean(dataSetPath)}: ${oneLine(failure.message)}\n`,
+        );
+        return 1;
+      case "bad_line":
+        deps.stderr.write(
+          `stopped: ${clean(dataSetPath)} line ${String(failure.line)} is not an event of the published data set\n`,
+        );
+        return 1;
+      case "empty":
+        deps.stderr.write(
+          `nothing to prepare: ${clean(dataSetPath)} holds no events\n`,
+        );
+        return 1;
+    }
+  }
+  const dataSet = opened.value;
+  let result;
+  try {
+    // Checked before any request, since the file is replaced at the end.
+    if (isSameFile(file, dataSetPath)) {
+      deps.stderr.write(
+        `flight: ${clean(file)} is the data set; flight prepare writes to another file and has left it unchanged\n`,
+      );
+      return 1;
+    }
+    if (config.apiKey === undefined) {
+      deps.stderr.write("flight: ANTHROPIC_API_KEY is not set\n");
+      return 1;
+    }
+    result = await prepareAnswers(
+      {
+        log: dataSet.log.reader,
+        model: anthropicRunner(config.apiKey, deps.fetch),
+        askPrompt: readFileSync(ASK_PROMPT_URL, "utf8"),
+        retroPrompt: readFileSync(RETRO_PROMPT_URL, "utf8"),
+        clock,
+        signal: deps.signal,
+        limits: deps.limits,
+      },
+      { events: dataSet.events, sha256: dataSet.sha256 },
+    );
+  } finally {
+    dataSet.log.close();
+  }
+  if (!result.ok) return prepareFailed(result.error, deps);
+
+  const { prepared, records } = result.value;
+  printRecords(records, deps);
+  const written = replaceFile(
+    file,
+    `${JSON.stringify(sortKeys(prepared), null, 2)}\n`,
+    ".flight-prepare-",
+  );
+  if (!written.ok) {
+    deps.stderr.write(
+      `flight: could not write ${clean(file)}: ${oneLine(written.message)}\n`,
+    );
+    return 1;
+  }
+  deps.stdout.write(
+    `prepared ${String(prepared.answers.length)} answers and the retro from ${String(dataSet.events)} events of ${clean(dataSetPath)} into ${clean(file)}\n` +
+      "nothing is published: read it, then copy it to the site's repository yourself\n",
+  );
+  return 0;
+}
+
+function printRecords(records: PrepareRecords, deps: CliDeps): void {
+  for (const record of records) deps.stderr.write(recordLine(record));
+}
+
+/** Says which step failed and the line `flight ask` or `flight retro` gives its failure; Ctrl-C says only that. */
+function prepareFailed(failure: PrepareFailure, deps: CliDeps): number {
+  printRecords(failure.records, deps);
+  const cancelledRun = failure.failure.kind === "cancelled";
+  if (failure.kind === "question") {
+    if (!cancelledRun) {
+      deps.stderr.write(`could not prepare: "${clean(failure.question)}"\n`);
+    }
+    deps.stderr.write(`${failureLine(failure.failure)}\n`);
+    deps.stderr.write(recordLine(failure.failure.record));
+  } else {
+    if (!cancelledRun) deps.stderr.write("could not prepare: the retro\n");
+    deps.stderr.write(`${retroFailureLine(failure.failure)}\n`);
+    if (failure.failure.record) {
+      deps.stderr.write(recordLine(failure.failure.record));
+    }
+  }
+  return cancelledRun ? EXIT_CANCELLED : 1;
 }
 
 /** Runs `gh pr list` once, with no shell and a timeout of its own, and checks what it prints. */
@@ -741,28 +879,37 @@ async function listPullRequests(
  * case-insensitive disk).
  */
 export function isLogFile(file: string, log: string): boolean {
-  const target = resolve(file);
-  const out = statSync(target, { throwIfNoEntry: false });
-  return ["", "-wal", "-shm", "-journal"].some((suffix) => {
-    const path = resolve(log + suffix);
-    if (path === target) return true;
-    if (out === undefined) return false;
-    const existing = statSync(path, { throwIfNoEntry: false });
-    return existing?.dev === out.dev && existing.ino === out.ino;
-  });
+  return ["", "-wal", "-shm", "-journal"].some((suffix) =>
+    isSameFile(file, log + suffix),
+  );
 }
 
 /**
- * Writes `text` to a new file in `file`'s folder and renames it over `file`, so a failure never leaves a
- * half-written file and an earlier one is replaced in one step.
+ * Whether `a` and `b` are one file: the same path once resolved, or, where both exist, the same file on disk
+ * (a link to it, or another case of its name on a case-insensitive disk).
+ */
+export function isSameFile(a: string, b: string): boolean {
+  const first = resolve(a);
+  const second = resolve(b);
+  if (first === second) return true;
+  const one = statSync(first, { throwIfNoEntry: false });
+  if (one === undefined) return false;
+  const other = statSync(second, { throwIfNoEntry: false });
+  return other?.dev === one.dev && other.ino === one.ino;
+}
+
+/**
+ * Writes `text` to a new file in a folder beside `file`, named from `prefix`, and renames it over `file`, so a
+ * failure never leaves a half-written file and an earlier one is replaced in one step.
  */
 function replaceFile(
   file: string,
   text: string,
+  prefix: string,
 ): { readonly ok: true } | { readonly ok: false; readonly message: string } {
   let temp: string | undefined;
   try {
-    temp = mkdtempSync(join(dirname(file), ".flight-export-"));
+    temp = mkdtempSync(join(dirname(file), prefix));
     const staged = join(temp, basename(file));
     writeFileSync(staged, text, { flag: "wx" });
     renameSync(staged, file);

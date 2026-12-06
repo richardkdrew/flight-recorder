@@ -60,6 +60,11 @@ export function openLog(path: string): Result<OpenLog, OpenFailure> {
       error: { kind: "unreadable", message: messageOf(error) },
     };
   }
+  return { ok: true, value: wrapLog(db) };
+}
+
+/** `db`, already set read-only, as the core's `LogReader`, each statement prepared once. */
+export function wrapLog(db: DatabaseSync): OpenLog {
   const statements = new Map<string, StatementSync>();
   const reader: LogReader = {
     all(sql: string, params: readonly SqlValue[]) {
@@ -80,12 +85,9 @@ export function openLog(path: string): Result<OpenLog, OpenFailure> {
     },
   };
   return {
-    ok: true,
-    value: {
-      reader,
-      close: () => {
-        db.close();
-      },
+    reader,
+    close: () => {
+      db.close();
     },
   };
 }

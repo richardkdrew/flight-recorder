@@ -9,6 +9,7 @@ import { projectMatches, type LogReader } from "./log.ts";
 import { removePrivateDetail } from "./private-detail.ts";
 import { logProjectNames } from "./propose.ts";
 import type { Result } from "./result.ts";
+import { sortKeys } from "./sort-keys.ts";
 
 /** The one project the export publishes, by its last path segment. */
 export const PUBLISHED_PROJECT = "flight-recorder";
@@ -109,19 +110,6 @@ function ownersOf(rows: readonly ExportRow[]): Map<string, string | null> {
     if (row.delivery !== null) owners.set(row.id, row.delivery);
   }
   return owners;
-}
-
-/** `value` with the keys of every object in it sorted, as the synthetic data set is written. */
-function sortKeys(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortKeys);
-  if (value !== null && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value)
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([k, v]) => [k, sortKeys(v)]),
-    );
-  }
-  return value;
 }
 
 const NoteData = z.looseObject({ note: z.string() });

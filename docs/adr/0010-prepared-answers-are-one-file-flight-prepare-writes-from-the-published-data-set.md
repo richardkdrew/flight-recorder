@@ -22,6 +22,8 @@ Once the site reads the file, changing its format means changing the site too.
 - The file is one JSON object, keys sorted at every level and indented by two spaces: `format` (1), `dataSet` (its event count and the SHA-256 of its bytes), `model`, `prompts` (the hashes of the ask and retro prompts), `answers` (one per question, in order) and `retro` (the retro's facts as `retro()` returns them, and its causes and what went well).
 - Every citation is written as `{ "id", "href" }`, where `href` is `/timeline/#<event id>`: the id itself for an event, and the earliest event of the delivery for a delivery id.
 - An answer is kept only when it passes the existing citation check, or says "not enough data yet"; any other ending of any question, or of the retro, stops the command and writes nothing.
+- A question or the retro whose reply is withheld or not in the expected form is run once more, with every check, before the command stops: one slip of the model's should not lose a run of six steps.
+- Its retro's one request offers, and requires, one tool, `answer`, whose input is the retro reply's form, and its first call is the reply, as a question's final reply is; a reply as JSON text is still accepted. This differs from ADR 0004's retro with no tools only here: `flight retro` and `flight propose` still offer none. Owners' runs showed a text reply holding a draft, then a corrected one, which no parser should pick between.
 
 ## Alternatives
 

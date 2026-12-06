@@ -17,6 +17,7 @@ import {
   ask,
   ASK_PROMPT_URL,
   prepareAnswers,
+  RETRO_REPLY_JSON_SCHEMA,
   sortKeys,
   SUGGESTED_QUESTIONS,
   type PrepareDeps,
@@ -26,7 +27,15 @@ import { isSameFile } from "../src/cli.ts";
 import { linesOf, openDataSet, parseLine } from "../src/data-set.ts";
 import { anthropicRunner } from "../src/model.ts";
 import { API_KEY, flight, hex32, tempDir } from "./harness.ts";
-import { finalReply, HANG, replay, toolResults, toolUse } from "./replay.ts";
+import {
+  answerCall,
+  finalReply,
+  HANG,
+  message,
+  replay,
+  toolResults,
+  toolUse,
+} from "./replay.ts";
 
 const D1 = hex32("d1");
 const D2 = hex32("d2");
@@ -431,7 +440,7 @@ describe("flight prepare", () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
-  test("every question's requests offer the answer tool and no output_config, and the retro's offer no tools", async () => {
+  test("every request offers the answer tool and no output_config; the retro's offers only it, its input the retro reply, and requires it", async () => {
     const dataSet = writeDataSet(jsonl(LINES));
     const run = await flight(
       ["prepare", dataSet, join(tempDir(), "prepared.json")],
@@ -440,15 +449,150 @@ describe("flight prepare", () => {
     expect(run.code).toBe(0);
     for (const r of run.sent)
       expect(r.body).not.toHaveProperty("output_config");
-    const names = run.sent.map((r) =>
+    const tools = run.sent.map((r) =>
       z
-        .array(z.looseObject({ name: z.string() }))
+        .array(z.looseObject({ name: z.string(), input_schema: z.unknown() }))
         .optional()
-        .parse(r.body["tools"])
-        ?.map((t) => t.name),
+        .parse(r.body["tools"]),
     );
-    expect(names.slice(0, -1).every((n) => n?.includes("answer"))).toBe(true);
-    expect(names.at(-1) ?? []).toEqual([]);
+    expect(
+      tools.slice(0, -1).every((t) => t?.some((x) => x.name === "answer")),
+    ).toBe(true);
+    for (const r of run.sent.slice(0, -1))
+      expect(r.body).not.toHaveProperty("tool_choice");
+    expect(tools.at(-1)).toEqual([
+      expect.objectContaining({
+        name: "answer",
+        input_schema: RETRO_REPLY_JSON_SCHEMA,
+      }),
+    ]);
+    expect(run.sent.at(-1)?.body["tool_choice"]).toEqual({
+      type: "tool",
+      name: "answer",
+    });
+  });
+
+  test("the retro's answer call is its reply: its first call is written, the text and any later call are not", async () => {
+    const dataSet = writeDataSet(jsonl(LINES));
+    const out = join(tempDir(), "prepared.json");
+    const good = {
+      kind: "retro",
+      causes: [{ text: "builds waited", cites: [hex32("a1"), D2] }],
+      went_well: [{ text: "accepted first time", cites: [D1] }],
+    };
+    const twoCalls = message(
+      [
+        { type: "text", text: "A draft. Wait, corrected reply:" },
+        { type: "tool_use", id: "toolu_retro_1", name: "answer", input: good },
+        {
+          type: "tool_use",
+          id: "toolu_retro_2",
+          name: "answer",
+          input: { kind: "retro", causes: "not a list" },
+        },
+      ],
+      "tool_use",
+    );
+    const run = await flight(
+      ["prepare", dataSet, out],
+      [...FULL.slice(0, -1), twoCalls, finalReply("never sent")],
+    );
+    expect(run.stderr).not.toContain("could not prepare");
+    expect(run.code).toBe(0);
+    expect(run.sent).toHaveLength(FULL.length);
+    const written = z
+      .object({
+        retro: z.object({
+          causes: z.array(z.object({ text: z.string() })),
+          wentWell: z.array(z.object({ text: z.string() })),
+        }),
+      })
+      .parse(JSON.parse(readFileSync(out, "utf8")));
+    expect(written.retro.causes.map((c) => c.text)).toEqual(["builds waited"]);
+    expect(written.retro.wentWell.map((c) => c.text)).toEqual([
+      "accepted first time",
+    ]);
+    expect(run.stderr.split("\n").at(-2)).toMatch(
+      /calls=1 .* tools=answer,answer outcome=retro$/,
+    );
+  });
+
+  test("a retro answer call citing a commit is withheld and run once more, and a passing retry is written", async () => {
+    const dataSet = writeDataSet(jsonl(LINES));
+    const out = join(tempDir(), "prepared.json");
+    const commit = "1".repeat(40);
+    const run = await flight(
+      ["prepare", dataSet, out],
+      [
+        ...FULL.slice(0, -1),
+        answerCall({
+          kind: "retro",
+          causes: [{ text: "builds waited", cites: [commit, D2] }],
+          went_well: [],
+        }),
+        answerCall({
+          kind: "retro",
+          causes: [{ text: "builds waited", cites: [hex32("a1"), D2] }],
+          went_well: [],
+        }),
+      ],
+    );
+    expect(run.code).toBe(0);
+    expect(run.sent).toHaveLength(FULL.length + 1);
+    const records = run.stderr
+      .split("\n")
+      .filter((l) => l.startsWith("flight: model="));
+    expect(records.slice(-2).map((l) => l.replace(/.*outcome=/, ""))).toEqual([
+      "withheld",
+      "retro",
+    ]);
+  });
+
+  test("a retro answer call in the wrong form, twice, is printed as it came and writes nothing", async () => {
+    const dataSet = writeDataSet(jsonl(LINES));
+    const dir = tempDir();
+    const out = join(dir, "prepared.json");
+    const bad = { kind: "retro", causes: [{ text: "no cites" }] };
+    const run = await flight(
+      ["prepare", dataSet, out],
+      [...FULL.slice(0, -1), answerCall(bad), answerCall(bad)],
+    );
+    expect(run.code).toBe(1);
+    expect(run.sent).toHaveLength(FULL.length + 1);
+    const lines = run.stderr.split("\n");
+    const at = lines.indexOf("could not prepare: the retro");
+    expect(lines.slice(at + 1, at + 5)).toEqual([
+      "stopped: the model's reply was not in the expected form",
+      "--- the model's reply (stop_reason: tool_use) ---",
+      JSON.stringify(bad),
+      "--- end of the model's reply ---",
+    ]);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  test("the retro schema names the retro reply's fields and kinds", () => {
+    const schema = z
+      .object({
+        properties: z.record(
+          z.string(),
+          z.looseObject({ enum: z.array(z.string()).optional() }),
+        ),
+        required: z.array(z.string()),
+        additionalProperties: z.boolean(),
+      })
+      .parse(RETRO_REPLY_JSON_SCHEMA);
+    expect(Object.keys(schema.properties).sort()).toEqual([
+      "causes",
+      "kind",
+      "needs",
+      "went_well",
+    ]);
+    expect(schema.properties["kind"]?.enum).toEqual([
+      "retro",
+      "not_enough_data",
+    ]);
+    expect(schema.required).toEqual(["kind"]);
+    expect(schema.additionalProperties).toBe(false);
   });
 
   test("it refuses to write over the data set, sending nothing", async () => {

@@ -82,7 +82,7 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
   The runtime passes the runner into the core, which steps it one model call at a time, so the core counts the calls, applies the timeout and records which ids each tool returned.
   The core does not import the SDK itself, because the SDK's types bring in Node's (ADR 0001).
 - The CLI uses `claude-sonnet-5-5`.
-- A retro is the exception (ADR 0004): the code builds each change's section from fixed queries, and the model, in one call with no tools, writes only the causes that repeat and what went well over the events the code chose; the core checks their citations and counts them.
+- A retro is the exception (ADR 0004): the code builds each change's section from fixed queries, and the model, in one call with no tools, writes only the causes that repeat and what went well over the events the code chose; the core checks their citations and counts them. `flight prepare`'s retro alone offers it one tool, `answer`, whose input is that reply (ADR 0010).
 - A proposal (ADR 0007) is one more call with no tools after a retro, over the causes it printed and the events they cite; the core checks that it cites only ids those causes cite and holds no covered change's name, no project in the log, no filesystem path and no email address, and the CLI opens it as an issue only when the owner confirms.
 
 ## Parts

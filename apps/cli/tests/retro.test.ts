@@ -330,6 +330,7 @@ describe("the model call", () => {
     expect(request?.model).toBe(MODEL);
     expect(request?.system).toBe(PROMPT);
     expect(request?.tools).toEqual([]);
+    expect(request).not.toHaveProperty("tool_choice");
     expect(request?.max_tokens).toBe(8192);
     expect(RETRO_OUTPUT_TOKENS).toBe(8192);
     const content = request?.messages[0].content ?? "";

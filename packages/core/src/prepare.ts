@@ -208,16 +208,21 @@ export async function prepareAnswers(
     outcomes.push({ question, outcome: result.value });
   }
 
+  // The retro's reply comes as its `answer` tool's first call, as a question's does, so a draft followed by a
+  // corrected reply in one text cannot reach the parser; `flight retro` and `flight propose` still offer no tools.
   const retroResult = await withOneRetry(
     () =>
-      retro({
-        log: deps.log,
-        model: deps.model,
-        prompt: deps.retroPrompt,
-        clock: deps.clock,
-        signal: deps.signal,
-        limits: deps.limits,
-      }),
+      retro(
+        {
+          log: deps.log,
+          model: deps.model,
+          prompt: deps.retroPrompt,
+          clock: deps.clock,
+          signal: deps.signal,
+          limits: deps.limits,
+        },
+        { answerTool: true },
+      ),
     (failure) => failure.record,
     records,
   );

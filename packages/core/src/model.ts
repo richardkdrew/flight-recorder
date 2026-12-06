@@ -27,6 +27,8 @@ export interface ModelRequest {
     { readonly role: "user"; readonly content: string },
   ];
   readonly tools: readonly RunnableTool[];
+  /** Makes the model call this tool; only `flight prepare`'s retro sends it, to require its `answer` tool. */
+  readonly tool_choice?: { readonly type: "tool"; readonly name: string };
 }
 
 /**

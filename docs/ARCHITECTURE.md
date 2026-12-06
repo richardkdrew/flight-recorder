@@ -74,7 +74,10 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
 - Its tools only read: `describe_log`, `list_deliveries`, `read_delivery` and `find_events`, each one fixed query with parameters.
   No tool takes SQL from the model.
 - Every tool returns at most a set number of rows, and every question has a cap on model calls and a timeout, and says so plainly when it hits one.
-- Its final reply is JSON parsed with a schema: an answer with the ids it cites, or "not enough data yet" with what it would need.
+- Its final reply is a call of a fifth tool, `answer`, whose input schema is the reply's form: an answer with the ids it cites, or "not enough data yet" with what it would need.
+  The core takes that call as the reply and stops the loop, so the runner never runs it; a final message with no tool call is read as the reply's JSON instead. The core's own schema checks the reply either way, and a reply that fails it is rejected.
+- When a question stops, the CLI prints on stderr each model call's tool calls, with their inputs, and any text the model wrote, and a rejected reply as it came, so the stop shows its own cause.
+  `flight ask` prints them only when stderr is a terminal, since they can repeat the live log's private notes; `flight prepare` always does, since its data set is published.
 - It runs on the Anthropic TypeScript SDK's tool runner, which works the same in Node and in Cloudflare Workers.
   The runtime passes the runner into the core, which steps it one model call at a time, so the core counts the calls, applies the timeout and records which ids each tool returned.
   The core does not import the SDK itself, because the SDK's types bring in Node's (ADR 0001).
@@ -87,10 +90,12 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
 - **`packages/core`:** the agent: its tools, its prompts (as files), the citation check, the "not enough data" rule and the limits.
   It reaches data only through a small interface for read-only queries, so it never knows whether the data is a local SQLite file or D1, and the model only through a tool runner the runtime passes in.
   The queries are the core's own fixed SQL, which runs on SQLite and on D1 alike.
-- **`apps/cli`:** the `flight` command (`flight ask`, `flight retro`, `flight propose`, `flight seed`, `flight export`), over a read-only `node:sqlite` connection (ADR 0002) and the Anthropic SDK's tool runner; `flight propose` opens its issue, and `flight export` reads Flight Recorder's pull requests, through the owner's `gh` login.
+- **`apps/cli`:** the `flight` command (`flight ask`, `flight retro`, `flight propose`, `flight seed`, `flight export`, `flight prepare`), over a read-only `node:sqlite` connection (ADR 0002) and the Anthropic SDK's tool runner; `flight propose` opens its issue, and `flight export` reads Flight Recorder's pull requests, through the owner's `gh` login.
+  `flight prepare` reads a published data set file into an in-memory database instead of the log (ADR 0010).
 - **`data/synthetic/events.jsonl`:** the synthetic data set, one event per line in the format of orc's own export; `flight seed <file>` writes it into a new log, and the tests and the README's first steps use it.
-- **`data/published/events.jsonl`** (once the owner commits one): the published data set, written by `flight export` (ADR 0008).
-- **The public site** is not part of this repository: it lives in its own repository, `flight-recorder-site`, built with Astro Starlight and served by one Cloudflare Worker, which from the live change also runs the agent over D1, which is SQLite, so the same queries run in both places.
+- **The published data set,** written by `flight export` (ADR 0008), is kept in the site's repository, as `data/events.jsonl` in `flight-recorder-site`, not in this one.
+- **The prepared answers** (once the owner copies a file to the site): the suggested questions' answers and the retro, written by `flight prepare` from the published data set (ADR 0010).
+- **The public site** is not part of this repository: it lives in its own repository, `flight-recorder-site`, built with Astro Starlight and served by one Cloudflare Worker, which from the live-questions change also runs the agent over D1, which is SQLite, so the same queries run in both places.
 
 The packages are one npm workspace, used as source with no build step (ADR 0001).
 Node 26 runs the CLI's TypeScript directly; `make setup` installs, `make check` runs the checks and the tests, and `make install` puts `flight` on the PATH.
@@ -115,7 +120,7 @@ The repository follows the owner's `AGENT-APPS.md` and `TYPESCRIPT.md` standards
   Tool results and a retro's data give each project as the last segment of its folder path, never the full path.
   A retro reads each friction note through the export's filter, once, as it reads it from the log, so its paths and email addresses are replaced by markers both in what it prints and in what it sends the model, and a proposal receives the same text (ADR 0009).
   Only the published data set reaches the site or this repository.
-- **Spending is capped in code.** Every model call has a timeout and an output cap; from the live change on, a daily spending cap is checked before each call.
+- **Spending is capped in code.** Every model call has a timeout and an output cap; from the live-questions change on, a daily spending cap is checked before each call.
 
 ## Tests and evals
 
@@ -138,6 +143,16 @@ The published data set is a curated export of Flight Recorder's own deliveries, 
 
 Each event links to the pull request it came from, found by its change's branch name, so a visitor can go from an answer to the real spec, findings and decisions behind it.
 
+## The prepared answers
+
+`flight prepare <data set> <file>` works out the site's suggested answers and its retro once, from a published data set file, never the live log (ADR 0010):
+
+- it loads the file into an in-memory SQLite database and runs the same `ask()` and `retro()` as the CLI, so every answer passes the same citation check;
+- it writes one JSON file: each suggested question's answer or "not enough data yet", the retro's facts, causes and what went well, the model and prompt hashes, and the SHA-256 of the data set it came from;
+- every citation carries the timeline anchor of the event it points at, `/timeline/#<event id>`, a delivery id taking its earliest event;
+- a question or the retro that is withheld by the citation check, or whose reply is not in the expected form, is sent once more, unchanged;
+- any question or retro that still ends otherwise writes nothing, and the owner reads the file before copying it to the site's repository; the command never publishes.
+
 ## The public site
 
 The site is the public face of both the factory and Flight Recorder.
@@ -149,7 +164,7 @@ It stands alone on Cloudflare: nothing in it reaches the owner's Mac, the live l
   Each page links to the events and pull requests that show it happening.
 - **Stories:** the factory finding its own problems, from a friction note to a fix and an ADR, told without naming private projects.
 - **The timeline** of the published deliveries, each linking to its pull request.
-- **The live part,** from its own change: a visitor asks questions, starting from suggested ones, and watches a retro run step by step.
+- **The live part,** in two changes: first the suggested questions with their prepared answers and the prepared retro, from the file `flight prepare` writes; then live questions, where a visitor asks their own and watches a retro run step by step.
   Approving or rejecting a proposal changes only that visitor's own session.
   Every answer links to the events it used, on the timeline, and the page says its answers are written by a model.
 
@@ -179,12 +194,13 @@ It deploys from its own repository through GitHub Actions, as the factory's depl
 3. **Proposals:** one per retro, opened as a GitHub issue on the factory repository from the CLI when the owner confirms; its effect is reported after the next 5 changes, in a change of its own.
 4. **The curated export** of Flight Recorder's own deliveries, which the owner approves.
 5. **The site:** the concept pages, the stories and the timeline, static, on Cloudflare, on the exported data.
-6. **The live part:** `ask` and the retro on the site, with the spending caps.
+6. **Prepared answers:** `flight prepare` writes the suggested questions' answers and the retro from the published data set, which the owner checks; the site's own change stores and shows the file.
+7. **Live questions:** `ask` and the retro on the site, with the spending caps, deciding how the Worker gets the core.
 
 ## Decided
 
 - Stack: TypeScript, so the CLI and the Worker share the core.
-- Models: `claude-sonnet-5-5` for the CLI; `claude-haiku-5-5` for the site's live questions, with its daily cap set by the owner in the live change.
+- Models: `claude-sonnet-5-5` for the CLI; `claude-haiku-5-5` for the site's live questions, with its daily cap set by the owner in the live-questions change; the prepared answers come from the CLI's model.
 - The site's look: Astro Starlight's design, with only its theme settings changed; a framework is heavier than `UI.md`'s default, and it is chosen so no one designs pages by hand.
 - No separate telemetry service: the factory's SQLite log is enough.
 

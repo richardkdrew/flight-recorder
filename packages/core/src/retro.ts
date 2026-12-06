@@ -155,7 +155,12 @@ export type RetroFailure = RetroFacts & {
         readonly failed: readonly string[];
       }
     | { readonly kind: "timeout"; readonly seconds: number }
-    | { readonly kind: "bad_reply" }
+    | {
+        readonly kind: "bad_reply";
+        /** The reply's text as it came; `flight prepare` prints it, `flight retro` does not (AC13). */
+        readonly text: string;
+        readonly stopReason: string | null;
+      }
     | { readonly kind: "cancelled" }
     | { readonly kind: "model_error"; readonly message: string }
     | { readonly kind: "data_too_large"; readonly bytes: number }
@@ -709,11 +714,12 @@ async function runRetro(
   }
 
   // A reply stopped at the output cap is cut off: never parsed, even when what arrived happens to be JSON.
+  const text = replyText(final);
   const reply =
-    final.stop_reason === "max_tokens"
-      ? null
-      : parseRetroReply(replyText(final));
-  if (!reply) return stop({ kind: "bad_reply" });
+    final.stop_reason === "max_tokens" ? null : parseRetroReply(text);
+  if (!reply) {
+    return stop({ kind: "bad_reply", text, stopReason: final.stop_reason });
+  }
   if (reply.kind === "not_enough_data") {
     return {
       ok: true,

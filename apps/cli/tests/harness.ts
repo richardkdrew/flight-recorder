@@ -78,7 +78,9 @@ export const API_KEY = "sk-ant-test-not-a-real-key";
 export async function flight(
   argv: readonly string[],
   responses: readonly Record<string, unknown>[] = [],
-  options: Partial<Pick<CliDeps, "env" | "limits" | "signal">> = {},
+  options: Partial<
+    Pick<CliDeps, "env" | "limits" | "signal" | "stderrIsTerminal">
+  > = {},
 ): Promise<Run> {
   const model = replay(responses);
   const stdout = sink();
@@ -93,6 +95,7 @@ export async function flight(
     fetch: model.fetch,
     limits: options.limits,
     signal: options.signal,
+    stderrIsTerminal: options.stderrIsTerminal,
   });
   return { code, stdout: stdout.text, stderr: stderr.text, sent: model.sent };
 }

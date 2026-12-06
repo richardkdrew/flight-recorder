@@ -46,6 +46,8 @@ export const ModelReply = z.object({
       type: z.string(),
       text: z.string().optional(),
       name: z.string().optional(),
+      /** A tool call's input, as the model wrote it. */
+      input: z.unknown().optional(),
     }),
   ),
   stop_reason: z.string().nullable(),

@@ -440,15 +440,18 @@ describe("flight prepare", () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
-  test("every request offers the answer tool and no output_config; the retro's offers only it, its input the retro reply, and requires it", async () => {
+  test("every request offers the answer tool and no output_config or tool_choice; the retro's offers only it, its input the retro reply", async () => {
     const dataSet = writeDataSet(jsonl(LINES));
     const run = await flight(
       ["prepare", dataSet, join(tempDir(), "prepared.json")],
       FULL,
     );
     expect(run.code).toBe(0);
-    for (const r of run.sent)
+    for (const r of run.sent) {
       expect(r.body).not.toHaveProperty("output_config");
+      // The model refuses a forced tool: tool_choice "tool" and "any" are not supported for it.
+      expect(r.body).not.toHaveProperty("tool_choice");
+    }
     const tools = run.sent.map((r) =>
       z
         .array(z.looseObject({ name: z.string(), input_schema: z.unknown() }))
@@ -458,18 +461,12 @@ describe("flight prepare", () => {
     expect(
       tools.slice(0, -1).every((t) => t?.some((x) => x.name === "answer")),
     ).toBe(true);
-    for (const r of run.sent.slice(0, -1))
-      expect(r.body).not.toHaveProperty("tool_choice");
     expect(tools.at(-1)).toEqual([
       expect.objectContaining({
         name: "answer",
         input_schema: RETRO_REPLY_JSON_SCHEMA,
       }),
     ]);
-    expect(run.sent.at(-1)?.body["tool_choice"]).toEqual({
-      type: "tool",
-      name: "answer",
-    });
   });
 
   test("the retro's answer call is its reply: its first call is written, the text and any later call are not", async () => {

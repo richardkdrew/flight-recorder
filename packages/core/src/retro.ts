@@ -44,8 +44,8 @@ export interface RetroOptions {
   /** A UTC day, YYYY-MM-DD: cover every change accepted since its start, up to RETRO_MOST. */
   readonly since?: string | undefined;
   /**
-   * Offer the model only the `answer` tool (`retroAnswerTool`), require its call and take its input as the reply;
-   * a reply as JSON text is still accepted. Only `flight prepare` sets it: `flight retro` and `flight propose`
+   * Offer the model only the `answer` tool (`retroAnswerTool`), without forcing it, and take its first call's
+   * input as the reply; a reply as JSON text is still accepted. Only `flight prepare` sets it: `flight retro` and `flight propose`
    * offer no tools (AC12, AC18, AC26).
    */
   readonly answerTool?: boolean | undefined;
@@ -785,12 +785,9 @@ async function runRetro(
         max_tokens: limits.outputTokens,
         system: deps.prompt,
         messages: [{ role: "user", content: retroMessage(json) }],
-        ...(offered
-          ? {
-              tools: [retroAnswerTool],
-              tool_choice: { type: "tool", name: ANSWER_TOOL } as const,
-            }
-          : { tools: [] }),
+        // No tool_choice: the model refuses a forced tool ("type tool and any are not supported for this
+        // model"), so the answer tool is offered as the questions offer it, and a text reply is still checked.
+        tools: offered ? [retroAnswerTool] : [],
       },
       signal,
     );

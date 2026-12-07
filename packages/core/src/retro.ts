@@ -1,5 +1,6 @@
 // A retro (ADR 0004): the code builds each covered change's section from fixed queries, and the model, in one
-// call with no tools, writes only the causes that repeat and what went well over the events the code chose.
+// call with no tools (`flight prepare`'s offers only its `answer` tool), writes only the causes that repeat and
+// what went well over the events the code chose.
 // The core checks every id the model cites against the data it sent, and counts each cause itself.
 
 import * as z from "zod";
@@ -19,9 +20,11 @@ import {
   ModelReply,
   replyText,
   type ModelRunner,
+  type RunnableTool,
 } from "./model.ts";
 import { removePrivateDetail } from "./private-detail.ts";
 import { sha256 } from "./prompt.ts";
+import { ANSWER_TOOL } from "./reply.ts";
 import type { Result } from "./result.ts";
 import type { ToolEvent } from "./tools.ts";
 
@@ -40,6 +43,12 @@ export interface RetroDeps {
 export interface RetroOptions {
   /** A UTC day, YYYY-MM-DD: cover every change accepted since its start, up to RETRO_MOST. */
   readonly since?: string | undefined;
+  /**
+   * Offer the model only the `answer` tool (`retroAnswerTool`), without forcing it, and take its first call's
+   * input as the reply; a reply as JSON text is still accepted. Only `flight prepare` sets it: `flight retro` and `flight propose`
+   * offer no tools (AC12, AC18, AC26).
+   */
+  readonly answerTool?: boolean | undefined;
 }
 
 /** What ended the run before one of the owner's answers. */
@@ -114,7 +123,7 @@ export interface RetroRecord {
   readonly inputTokens: number;
   readonly outputTokens: number;
   readonly seconds: number;
-  /** Always empty: a retro offers the model no tools. */
+  /** The tools its reply called: always empty when it offers none, as `flight retro` does; `answer` at most. */
   readonly tools: readonly string[];
   readonly outcome: string;
 }
@@ -155,7 +164,12 @@ export type RetroFailure = RetroFacts & {
         readonly failed: readonly string[];
       }
     | { readonly kind: "timeout"; readonly seconds: number }
-    | { readonly kind: "bad_reply" }
+    | {
+        readonly kind: "bad_reply";
+        /** The reply's text as it came; `flight prepare` prints it, `flight retro` does not (AC13). */
+        readonly text: string;
+        readonly stopReason: string | null;
+      }
     | { readonly kind: "cancelled" }
     | { readonly kind: "model_error"; readonly message: string }
     | { readonly kind: "data_too_large"; readonly bytes: number }
@@ -459,15 +473,111 @@ const RetroReply = z.discriminatedUnion("kind", [
   }),
 ]);
 
-function parseRetroReply(text: string): z.infer<typeof RetroReply> | null {
+type RetroReply = z.infer<typeof RetroReply>;
+
+/** An item's form in `RETRO_REPLY_JSON_SCHEMA`. */
+const ITEM_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    text: { type: "string", description: "At most two sentences." },
+    cites: {
+      type: "array",
+      items: { type: "string" },
+      description:
+        "At most 10 event ids or delivery ids from the data, never a commit, a version or any other value.",
+    },
+  },
+  required: ["text", "cites"],
+  additionalProperties: false,
+} as const;
+
+/**
+ * The retro reply's form as a JSON schema: the input schema of the retro's `answer` tool, which only `flight
+ * prepare` offers. One object with only `kind` required, since a tool's input schema is an object at the top;
+ * `RetroReply` still checks which fields go with which kind, and the counts.
+ */
+export const RETRO_REPLY_JSON_SCHEMA: {
+  readonly type: "object";
+  readonly [key: string]: unknown;
+} = {
+  type: "object",
+  properties: {
+    kind: { type: "string", enum: ["retro", "not_enough_data"] },
+    causes: {
+      type: "array",
+      items: ITEM_JSON_SCHEMA,
+      maxItems: 5,
+      description: 'The causes that repeat; only with kind "retro".',
+    },
+    went_well: {
+      type: "array",
+      items: ITEM_JSON_SCHEMA,
+      maxItems: 5,
+      description: 'What went well; only with kind "retro".',
+    },
+    needs: {
+      type: "string",
+      description:
+        'What data the log would need to hold to show causes; only with kind "not_enough_data".',
+    },
+  },
+  required: ["kind"],
+  additionalProperties: false,
+};
+
+/**
+ * The retro's `answer` tool: its input is the reply, and its first call is taken as the reply, so a draft and a
+ * corrected reply in one text can no longer reach the parser. The retro makes one call and never runs it; were
+ * it run, it would only say the reply was received. Its input is checked with `RetroReply` by the retro, never by
+ * the runner, so a reply in the wrong form is rejected as one.
+ */
+export const retroAnswerTool: RunnableTool = {
+  type: "custom",
+  name: ANSWER_TOOL,
+  description:
+    'Gives your reply: call it once, with the reply as its input: {"kind": "retro", "causes": [...], "went_well": [...]} or {"kind": "not_enough_data", "needs": ...}. Write no text besides.',
+  input_schema: RETRO_REPLY_JSON_SCHEMA,
+  parse: (input) => input,
+  run: () => Promise.resolve("received"),
+};
+
+function checkRetroReply(value: unknown): RetroReply | null {
+  const parsed = RetroReply.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+function parseRetroReply(text: string): RetroReply | null {
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
     return null;
   }
-  const parsed = RetroReply.safeParse(value);
-  return parsed.success ? parsed.data : null;
+  return checkRetroReply(value);
+}
+
+/**
+ * The reply's value and its text as it came: the first `answer` call's input, as JSON, when `offered` and the
+ * model called it; else the message's text, parsed as JSON, which is how `flight retro` and the frozen tests'
+ * replies give it.
+ */
+function finalRetroReply(
+  message: ModelReply,
+  offered: boolean,
+): { readonly reply: RetroReply | null; readonly text: string } {
+  const call = offered
+    ? message.content.find(
+        (block) => block.type === "tool_use" && block.name === ANSWER_TOOL,
+      )
+    : undefined;
+  if (call) {
+    return {
+      reply: checkRetroReply(call.input),
+      text: JSON.stringify(call.input ?? null),
+    };
+  }
+  const text = replyText(message);
+  return { reply: parseRetroReply(text), text };
 }
 
 /** The data as the model receives it: inside delimiters, after a line that says it is data. */
@@ -644,7 +754,9 @@ async function runRetro(
   const signal = deps.signal
     ? AbortSignal.any([deadline, deps.signal])
     : deadline;
-  const usage = { calls: 0, inputTokens: 0, outputTokens: 0 };
+  const offered = options.answerTool === true;
+  const tools: string[] = [];
+  const usage = { calls: 0, inputTokens: 0, outputTokens: 0, tools };
   const record = (outcome: string): RetroRecord => ({
     model: MODEL,
     promptHash,
@@ -652,7 +764,7 @@ async function runRetro(
     inputTokens: usage.inputTokens,
     outputTokens: usage.outputTokens,
     seconds: (deps.clock() - started) / 1000,
-    tools: [],
+    tools: usage.tools,
     outcome,
   });
   const stop = (
@@ -673,11 +785,14 @@ async function runRetro(
         max_tokens: limits.outputTokens,
         system: deps.prompt,
         messages: [{ role: "user", content: retroMessage(json) }],
-        tools: [],
+        // No tool_choice: the model refuses a forced tool ("type tool and any are not supported for this
+        // model"), so the answer tool is offered as the questions offer it, and a text reply is still checked.
+        tools: offered ? [retroAnswerTool] : [],
       },
       signal,
     );
-    // One call: the first reply is the last, whatever it asks for.
+    // One call: the first reply is the last, whatever it asks for; leaving the loop here means the runner runs
+    // none of the tools it calls.
     for await (const raw of replies) {
       usage.calls += 1;
       const parsed = ModelReply.safeParse(raw);
@@ -693,6 +808,13 @@ async function runRetro(
         (message.usage.cache_creation_input_tokens ?? 0) +
         (message.usage.cache_read_input_tokens ?? 0);
       usage.outputTokens += message.usage.output_tokens;
+      if (offered) {
+        usage.tools.push(
+          ...message.content.flatMap((block) =>
+            block.type === "tool_use" ? [block.name ?? ""] : [],
+          ),
+        );
+      }
       final = message;
       break;
     }
@@ -709,11 +831,12 @@ async function runRetro(
   }
 
   // A reply stopped at the output cap is cut off: never parsed, even when what arrived happens to be JSON.
-  const reply =
-    final.stop_reason === "max_tokens"
-      ? null
-      : parseRetroReply(replyText(final));
-  if (!reply) return stop({ kind: "bad_reply" });
+  const parsedReply = finalRetroReply(final, offered);
+  const text = parsedReply.text;
+  const reply = final.stop_reason === "max_tokens" ? null : parsedReply.reply;
+  if (!reply) {
+    return stop({ kind: "bad_reply", text, stopReason: final.stop_reason });
+  }
   if (reply.kind === "not_enough_data") {
     return {
       ok: true,

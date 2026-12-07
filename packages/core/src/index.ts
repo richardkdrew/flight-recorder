@@ -1,9 +1,15 @@
 // The public entry of @flight/core: the agent that answers questions about the factory's event log,
-// the retro over its latest accepted changes, the one proposal drafted from a retro's causes, and the curated
-// export of Flight Recorder's own events.
+// the retro over its latest accepted changes, the one proposal drafted from a retro's causes, the curated
+// export of Flight Recorder's own events, and the site's prepared answers over that export.
 
 export { ask, MODEL } from "./ask.ts";
-export type { AskDeps, AskFailure, AskOutcome, AskRecord } from "./ask.ts";
+export type {
+  AskDeps,
+  AskFailure,
+  AskOutcome,
+  AskRecord,
+  AskStep,
+} from "./ask.ts";
 export type { CitationFailure } from "./citations.ts";
 export {
   BYTE_CAP,
@@ -17,9 +23,10 @@ export {
 export type { LimitOverrides, Limits } from "./limits.ts";
 export { projectName } from "./log.ts";
 export type { ModelRequest, ModelRunner, RunnableTool } from "./model.ts";
+export { ANSWER_TOOL, Reply, REPLY_JSON_SCHEMA } from "./reply.ts";
 export type { LogReader, SqlValue } from "./log.ts";
 export type { Result } from "./result.ts";
-export { isDay, retro } from "./retro.ts";
+export { isDay, retro, RETRO_REPLY_JSON_SCHEMA } from "./retro.ts";
 export type {
   RetroCause,
   RetroChange,
@@ -61,6 +68,23 @@ export {
   pullRequestUrl,
 } from "./export.ts";
 export type { ExportFailure, Exported, PullRequest } from "./export.ts";
+export {
+  prepareAnswers,
+  PREPARED_FORMAT,
+  SUGGESTED_QUESTIONS,
+} from "./prepare.ts";
+export type {
+  Citation,
+  Prepared,
+  PreparedAnswer,
+  PreparedDataSet,
+  PreparedRetro,
+  PrepareDeps,
+  PrepareFailure,
+  PrepareRecords,
+  PrepareResult,
+} from "./prepare.ts";
+export { sortKeys } from "./sort-keys.ts";
 
 /** Where the proposal's prompt lives; the entry point reads it and passes its text to `propose`. */
 export const PROPOSE_PROMPT_URL = new URL(

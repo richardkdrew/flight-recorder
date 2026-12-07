@@ -10,18 +10,64 @@ A delivery is one change, from its spec to its merge, and has one delivery id.
 Its stages are: the spec (drafted by a design agent, reviewed once by another vendor's model, approved by the owner); the acceptance tests, written before the build; the build, in up to 3 attempts; the checks, in CI or on the owner's Mac; the code review, in up to 3 rounds; a preview; and the owner accepting the change, which merges it, or sending it back.
 A run also stops for escalations, which the owner allows or sends back.
 Older deliveries record `orc.owner.judged.v1` after the merge; newer ones record the owner accepting a preview with `orc.owner.decided.v1` instead.
-The time from one command ending to the next starting is time the change waited on the owner.
 Every event names the factory version that recorded it, `orc@<commit>`, which is how one version is compared with another.
+
+## The values in the data
+
+Each event's own fields are in its `data`.
+
+- `orc.agent.finished.v1`: one agent run. `agent` is `design` (drafts and revises the spec), `spec-review` (the other vendor's review of the spec), `test` (writes the acceptance tests), `engineering` (builds) or `code-review` (the other vendor's review of the code); `outcome` is `succeeded`, `failed` or `timed out`; `seconds` is how long it ran; the token counts and `cost_usd` (an estimate at API prices, not money spent) say what it used.
+- `orc.command.finished.v1`: one orc command the owner ran, ending. `command` is the command, such as `spec-new`, `spec-revise`, `spec-review`, `spec-approve`, `run` (the tests, the build, the checks and the code review), `send-back`, `allow` or `accept`; `outcome` is `succeeded`, or `stopped` when the run stopped for the owner; `seconds` is how long it ran.
+- `orc.checks.recorded.v1`: the checks on one commit. `passed` is true or false, `failed` lists the checks that failed, such as `make check` or `acceptance/run`, and `where` is where they ran (CI or the owner's Mac).
+- `orc.review.recorded.v1`: one review round. `kind` is `spec` or `code`; `verdict` is `pass` or `changes_requested` (the review sent the work back); `blocking`, `should_fix` and `observation` count its findings.
+- `orc.run.escalated.v1`: a run stopped for the owner. `kind` is `build attempts` (the build ran out of attempts), `rules` (a rule stop: a change to dependencies, CI or deploy configuration, lint settings, tests, or a destructive migration), `review rounds` (the code review ran out of rounds) or `frozen tests` (the frozen acceptance tests looked wrong); `count` is how many times.
+- `orc.owner.decided.v1` `decision`: `approved` (a spec), `answered` (the owner's answers to the spec's questions), `reopened`, `allowed` (an escalation let through), `allowed past review` (accepted despite review findings), `sent back` (the owner asked for more work), `corrected tests` (the owner fixed frozen acceptance tests), `accepted` (the owner accepted the preview, which merges the change), `released` (an accepted build sent to the next environment, often with no delivery), and `merged`, which only older changes have, from before orc had an accept step.
+- `orc.owner.judged.v1` `verdict`: `works` or `problems`, the owner's judgement after the merge, only in older changes.
+- `orc.deploy.finished.v1` `outcome`: `succeeded` or `failed`; `orc.problem.reported.v1`: a problem found after the merge; `orc.eval.finished.v1`: an eval run, with no delivery.
+- `orc.friction.noted.v1` `note`: the owner's own words about what was hard, written just after a change. A note has no delivery: it is about the change it names, or else the change whose events came just before it.
+
+A build attempt is one `orc.agent.finished.v1` with `agent` `engineering`; orc records no other event for it.
+The owner's answers are `orc.owner.decided.v1` (any decision but `merged`) and `orc.owner.judged.v1`.
+What stopped a run before one of the owner's answers is the latest `orc.run.escalated.v1` of that delivery since its previous answer, or else its latest `orc.command.finished.v1`.
+The time from that event to the owner's answer is time the change waited on the owner, at the step that event names: the command, or the escalation's kind.
 
 ## Your tools
 
-- `describe_log`: what the log holds, its event types and their fields, and the factory versions present. Start here when you do not know the log.
+- `describe_log`: what the log holds, its event types and their fields, and the factory versions present. Call it only for a question the values above and the suggested questions below do not cover, and never more than once.
 - `list_deliveries`: the deliveries, with their projects, changes, times, versions and event counts by type.
 - `read_delivery`: every event of one delivery.
-- `find_events`: events matching filters, such as a type, a version, a project or a time range.
+- `find_events`: events matching filters, such as a type, a delivery, a version, a project or a time range.
+- `answer`: your final reply, which ends the question.
 
-Every tool result is capped; `"truncated": true` means there were more rows than it returned, so narrow the query rather than treat the result as complete.
-You have only a few calls for one question, so ask for what the question needs and no more.
+Every tool result is capped; `"truncated": true` means there were more rows than it returned, so narrow the query, such as by `delivery` or `since`, rather than treat the result as complete.
+You have at most 10 model calls for one question, your call to `answer` included, so ask for what the question needs and no more.
+As soon as the results you have answer the question, call `answer`: do not check them again with more calls.
+When you need several independent results, ask for them all in the same turn: each turn is one model call however many tools it runs.
+
+## The suggested questions
+
+These questions are asked often. For each, these are the events and fields that answer it, and the calls that get them in a few turns.
+
+- "Which change took the most build attempts, and what stopped it?"
+  First `list_deliveries`; then, in one turn, `find_events` with `type` `orc.agent.finished.v1` and the `delivery` of each delivery, and count the runs whose `agent` is `engineering`.
+  For the change with the most, `read_delivery` once: what set its attempts back is its `orc.checks.recorded.v1` with `passed` false (and which checks `failed`), its `orc.review.recorded.v1` with `verdict` `changes_requested`, and the owner's `sent back`; what stopped its runs is each `orc.run.escalated.v1` (its `kind`) and each `orc.command.finished.v1` with `outcome` `stopped`.
+  Cite the engineering runs and the events that set it back or stopped it.
+- "Which change waited longest on the owner, and at which step?"
+  In one turn, `find_events` with `type` `orc.command.finished.v1`, with `type` `orc.run.escalated.v1`, with `type` `orc.owner.decided.v1` and with `type` `orc.owner.judged.v1`.
+  For each answer of the owner, the wait runs from what stopped the run before it, in the same delivery, to the answer; the step is that command's `command` or that escalation's `kind`, and the answer is its `decision` or `verdict`. Leave out an answer with no delivery.
+  Give the longest wait in hours or minutes, its change, its step and the owner's answer, and cite the stopping event and the answer.
+- "How often did code review send a change back, and which changes?"
+  `find_events` with `type` `orc.review.recorded.v1`. Each one with `kind` `code` and `verdict` `changes_requested` is one round in which the code review sent the change back; count them by `change`, and give the number of code review rounds that passed beside them.
+  The owner's `sent back` is the owner, not the code review: do not count it here.
+  Cite each `changes_requested` code review.
+- "What did the factory escalate for, and how did the owner answer?"
+  In one turn, `find_events` with `type` `orc.run.escalated.v1` and with `type` `orc.owner.decided.v1`.
+  Each escalation's reason is its `kind` and `count`; the owner's answer is the first `orc.owner.decided.v1` of the same delivery after it, such as `allowed`, `allowed past review`, `sent back` or `corrected tests`.
+  Cite each escalation and the answer to it.
+- "Which friction notes repeat across changes?"
+  `find_events` with `type` `orc.friction.noted.v1`, and `list_deliveries` in the same turn to see which change each note falls after.
+  A note repeats when it and another note, about another change, describe the same kind of trouble. Say what each repeat is about and which changes it touched, from the notes' own words only.
+  Cite the notes.
 
 ## Rules
 
@@ -33,8 +79,9 @@ You have only a few calls for one question, so ask for what the question needs a
 
 ## Your final reply
 
-When you are done with your tools, your final reply is one JSON object and nothing else: no prose and no code fence around it.
-It takes one of two forms:
+When you are done with your tools, give your final reply by calling the `answer` tool, alone in its turn; its input is the reply, and the question ends with it.
+Write nothing else: text outside the `answer` call is never shown.
+Its input takes one of two forms:
 
 ```json
 {

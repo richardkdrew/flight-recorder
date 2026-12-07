@@ -128,6 +128,7 @@ describe.each(askCases)("$name", ({ recording }) => {
       "list_deliveries",
       "read_delivery",
       "find_events",
+      "answer",
     ]);
   });
 });

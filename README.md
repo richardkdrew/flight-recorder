@@ -3,6 +3,7 @@
 Flight Recorder is an agent that reads the event log a software factory keeps, explains how each of its deliveries went, and suggests one improvement to the factory at a time.
 The factory is orc: its owner agrees a spec, and agents build it, test it and review it before the owner accepts the result.
 Flight Recorder was built by orc too, so its own changes are in the log it reads.
+The [public site](https://flight-recorder-site.richardkdrew.workers.dev) shows this project's own deliveries, stories and prepared answers.
 
 The factory built the thing that critiques the factory.
 
@@ -76,6 +77,7 @@ It opens that file read-only.
 
 Each change to Flight Recorder went through the factory.
 Its pull request holds the spec, the acceptance tests, the review findings and the owner's decisions: see the [merged pull requests](https://github.com/richardkdrew/flight-recorder/pulls?q=is%3Apr+is%3Amerged).
+The [public site](https://flight-recorder-site.richardkdrew.workers.dev) shows the same deliveries, with stories and prepared answers.
 The specs are in [`docs/specs/`](docs/specs/), the design is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), and the decisions behind it are in [`docs/adr/`](docs/adr/).
 
 ## Development

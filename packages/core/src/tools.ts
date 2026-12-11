@@ -1,10 +1,13 @@
-// The agent's four tools. Each only reads, takes Zod-parsed input, runs fixed parameterised queries,
-// and returns at most BYTE_CAP bytes of JSON, and at most ROW_CAP events or deliveries. Every event id and delivery id a tool
-// returns is added to `returned`, which the citation check reads.
+// The agent's five tools. Each only reads, takes Zod-parsed input, runs fixed parameterised queries,
+// and returns at most BYTE_CAP bytes of JSON, and at most ROW_CAP events or deliveries; `delivery_facts` has a byte
+// cap of its own and no row cap. Every event id and delivery id a tool returns is added to `returned`, which the
+// citation check reads.
 
 import * as z from "zod";
 
-import { BYTE_CAP, ROW_CAP } from "./limits.ts";
+import { byDelivery, LOG_EVENT_COLUMNS } from "./delivery-events.ts";
+import { deliveryFacts, idsIn, summarise } from "./delivery-facts.ts";
+import { BYTE_CAP, DELIVERY_FACTS_BYTE_CAP, ROW_CAP } from "./limits.ts";
 import { projectMatches, projectName, type LogReader } from "./log.ts";
 import { tool, type RunnableTool } from "./model.ts";
 
@@ -67,13 +70,14 @@ interface Fitted<T> {
 /**
  * Keeps the first rows that fit both caps, dropping from the end; `more` says the query had rows past these.
  * `envelope` builds the whole result from the rows kept and the final `truncated`, and the cap is checked
- * against that exact JSON. The result can only exceed BYTE_CAP if the envelope with no rows does on its own.
+ * against that exact JSON. The result can only exceed `byteCap` if the envelope with no rows does on its own.
  */
 export function fitRows<T>(
   rows: readonly T[],
   more: boolean,
   envelope: (rows: readonly T[], truncated: boolean) => unknown,
   rowCap: number = ROW_CAP,
+  byteCap: number = BYTE_CAP,
 ): Fitted<T> {
   const candidates = rows.slice(0, rowCap);
   const cut = more || rows.length > candidates.length;
@@ -86,7 +90,7 @@ export function fitRows<T>(
       text: JSON.stringify(envelope(fitted, truncated)),
     };
   };
-  const fits = (result: Fitted<T>): boolean => bytes(result.text) <= BYTE_CAP;
+  const fits = (result: Fitted<T>): boolean => bytes(result.text) <= byteCap;
   const all = render(candidates.length);
   if (fits(all)) return all;
   // The size never shrinks as rows are added: a row adds at least 2 bytes, and `false` is only 1 byte
@@ -144,6 +148,10 @@ const ListDeliveriesInput = z.strictObject({
 });
 const ReadDeliveryInput = z.strictObject({
   delivery: Id.describe("The delivery id."),
+});
+const DeliveryFactsInput = z.strictObject({
+  delivery: Id.optional().describe("Only this delivery, by its id."),
+  project: Name.optional().describe("Only this project, by its folder name."),
 });
 const FindEventsInput = z.strictObject({
   type: z
@@ -377,6 +385,44 @@ async function findEvents(
   }));
 }
 
+/** Every event of the deliveries asked for, in the log's order, so a delivery's first event gives its place. */
+const FACTS_EVENTS_SQL = `
+SELECT ${LOG_EVENT_COLUMNS} FROM events
+ WHERE delivery IS NOT NULL
+   AND (?1 IS NULL OR delivery = ?1)
+   AND (?2 IS NULL OR delivery IN (SELECT delivery FROM events WHERE ${projectMatches(2)}))
+   AND julianday(time) IS NOT NULL
+ ORDER BY julianday(time), seq`;
+
+async function factsOfDeliveries(
+  log: LogReader,
+  input: z.infer<typeof DeliveryFactsInput>,
+  returned: Set<string>,
+): Promise<string> {
+  const rows = await log.all(FACTS_EVENTS_SQL, [
+    input.delivery ?? null,
+    input.project ?? null,
+  ]);
+  const facts = [...byDelivery(rows)].map(([id, events]) =>
+    deliveryFacts(id, events),
+  );
+  const summary = summarise(facts);
+  const fitted = fitRows(
+    facts,
+    false,
+    (deliveries, truncated) => ({
+      ...summary,
+      deliveries,
+      left_out: facts.length - deliveries.length,
+      truncated,
+    }),
+    Infinity,
+    DELIVERY_FACTS_BYTE_CAP,
+  );
+  for (const id of idsIn(summary, fitted.rows)) returned.add(id);
+  return fitted.text;
+}
+
 const CAPS = `At most ${String(ROW_CAP)} rows and ${String(BYTE_CAP)} bytes; "truncated": true means there were more, so narrow the query.`;
 
 /** The tools for one question, reading `log` and adding every id they return to `returned`. */
@@ -408,6 +454,12 @@ export function makeTools(
       description: `Finds events matching every filter given, oldest first. It gives no total count, only whether there are more. ${CAPS}`,
       schema: FindEventsInput,
       run: (input) => findEvents(log, input, returned),
+    }),
+    tool({
+      name: "delivery_facts",
+      description: `Counts each delivery's build attempts, code review rounds, owner send-backs, escalations and waits on the owner, oldest delivery first, each with the event ids to cite, and their totals; {} covers every delivery. At most ${String(DELIVERY_FACTS_BYTE_CAP)} bytes; "truncated": true means the last "left_out" deliveries have no entry here, though the totals, most_build_attempts and longest_wait still cover them: ask for one by its "delivery".`,
+      schema: DeliveryFactsInput,
+      run: (input) => factsOfDeliveries(log, input, returned),
     }),
   ];
 }

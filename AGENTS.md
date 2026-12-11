@@ -99,9 +99,16 @@ Read `docs/ARCHITECTURE.md` and `docs/adr/` first; these are the things they do 
 - The owner's second real run reached the 10-call cap on the first question: the model called `describe_log` five times and never found how build attempts are recorded (issue #9).
   `ask.md` now names orc's values, as `retro.md` does, and for each of `SUGGESTED_QUESTIONS`, quoted word for word, the events, fields and calls that answer it; a unit test in `prepare.test.ts` fails if a question or a value goes missing, so change a question in both places.
   A build attempt is an `engineering` agent run, as the retro counts it; orc records no other event for one.
-  The recipes ask for independent results in one turn, which is one model call however many tools it runs (also tested), so each question needs at most 4 calls.
-  On the site's data set (237 events) every call they name returns whole, the largest being `read_delivery` of flight-retro at 23.6 KB; `find_events` of every `orc.agent.finished.v1` is cut at 64 of 73 rows, which is why the build-attempts recipe counts delivery by delivery. A much larger data set will cut the by-type calls too.
+  Counting events by tool call was still cut off on the owner's 353-event export, so the first four questions' recipes now call `delivery_facts` alone (see "The delivery facts"); a frozen test (AC68) fails if one names another tool that reads. Only the friction notes' recipe still reads events.
   The live model has not been run on the new prompt (no key, no spending while building), and there is no `make eval` yet.
+
+## The delivery facts
+
+- `packages/core/src/delivery-events.ts` is the one place a delivery's events are read, counted and timed: the retro (`rowsOf`, `countsOf`) and the `delivery_facts` tool (`delivery-facts.ts`) both use it, so change a count there, never in one of them.
+- The retro's table has a row for a verdict beside a decision (`problems` beside `sent back`) and the facts have no wait for it. That is `besidePrevious` on `ownerAnswers()`; do not tell it by comparing stop ids, since the verdict's stop can be a later command than the escalation the decision answered.
+  Do not put it on `RetroRow` either: the rows are written to the prepared file, whose shape is fixed.
+- `delivery_facts` has its own byte cap, `DELIVERY_FACTS_BYTE_CAP`, and no row cap. `most_build_attempts` lists every delivery that ties and is never cut, so a log of about 1,800 deliveries all tied would pass the cap.
+- Every id the result holds, in an entry or in `longest_wait` and `most_build_attempts`, must come out of `idsIn()`, or an answer citing it is withheld.
 
 ## Tests
 

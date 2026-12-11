@@ -7,6 +7,17 @@ import * as z from "zod";
 
 import { MODEL } from "./ask.ts";
 import {
+  byDelivery,
+  countsOf,
+  isAfter,
+  LOG_EVENT_COLUMNS,
+  rowsOf,
+  toLogEvent,
+  type LogEvent,
+  type RetroCounts,
+  type RetroRow,
+} from "./delivery-events.ts";
+import {
   resolveLimits,
   RETRO_DATA_LIMIT_BYTES,
   RETRO_LAST,
@@ -49,40 +60,6 @@ export interface RetroOptions {
    * offer no tools (AC12, AC18, AC26).
    */
   readonly answerTool?: boolean | undefined;
-}
-
-/** What ended the run before one of the owner's answers. */
-export type RetroStop =
-  | {
-      readonly kind: "escalated";
-      readonly id: string;
-      readonly escalation: string;
-      readonly count: string;
-    }
-  | {
-      readonly kind: "command";
-      readonly id: string;
-      readonly command: string;
-      readonly outcome: string;
-    }
-  | { readonly kind: "none" };
-
-/** One answer of the owner's: a decision other than `merged`, or a judged verdict. */
-export interface RetroRow {
-  readonly stop: RetroStop;
-  /** The decision or verdict as the log holds it. */
-  readonly answer: string;
-  readonly answerId: string;
-  /** Whole minutes from the stop to the answer; null when there was no stop. */
-  readonly waitedMinutes: number | null;
-}
-
-export interface RetroCounts {
-  readonly buildAttempts: number;
-  readonly specReviews: number;
-  readonly codeReviews: number;
-  readonly ruleStops: number;
-  readonly timeouts: number;
 }
 
 export interface RetroNote {
@@ -212,19 +189,16 @@ SELECT a.delivery AS delivery, a.id AS id, a.time AS time, a.project AS project,
  ORDER BY julianday(a.time) DESC, a.seq DESC
  LIMIT ?2`;
 
-const COLUMNS =
-  "seq, julianday(time) AS jd, id, time, type, project, change, delivery, source, data";
-
 /** Every event of the deliveries in ?1, in time order. */
 const DELIVERY_EVENTS_SQL = `
-SELECT ${COLUMNS} FROM events
+SELECT ${LOG_EVENT_COLUMNS} FROM events
  WHERE delivery IN (SELECT value FROM json_each(?1))
    AND julianday(time) IS NOT NULL
  ORDER BY julianday(time), seq`;
 
 /** Every friction note at or after ?1, to the end of the log, in time order. */
 const NOTES_SQL = `
-SELECT ${COLUMNS} FROM events
+SELECT ${LOG_EVENT_COLUMNS} FROM events
  WHERE type = 'orc.friction.noted.v1'
    AND julianday(time) >= julianday(?1)
  ORDER BY julianday(time), seq`;
@@ -236,62 +210,6 @@ const AcceptedRow = z.object({
   project: z.string().nullable(),
   change: z.string().nullable(),
 });
-
-const EventRow = z.object({
-  seq: z.number(),
-  jd: z.number(),
-  id: z.string(),
-  time: z.string(),
-  type: z.string(),
-  project: z.string().nullable(),
-  change: z.string().nullable(),
-  delivery: z.string().nullable(),
-  source: z.string(),
-  data: z.string(),
-});
-
-/** An event as the retro reads it: `data` parsed, the raw project kept for placing notes, time in ms. */
-interface LogEvent {
-  readonly seq: number;
-  readonly ms: number;
-  readonly id: string;
-  readonly time: string;
-  readonly type: string;
-  readonly rawProject: string | null;
-  readonly change: string | null;
-  readonly delivery: string | null;
-  readonly source: string;
-  readonly data: Readonly<Record<string, unknown>>;
-  /** The data as the tools give it: parsed JSON, or the text when it is not JSON. */
-  readonly rawData: unknown;
-}
-
-const MS_PER_DAY = 86_400_000;
-
-function toLogEvent(row: unknown): LogEvent {
-  const e = EventRow.parse(row);
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(e.data);
-  } catch {
-    parsed = e.data;
-  }
-  const record = z.record(z.string(), z.unknown()).safeParse(parsed);
-  return {
-    seq: e.seq,
-    // julianday() has about 10 microseconds of precision this century, so whole milliseconds are exact.
-    ms: Math.round(e.jd * MS_PER_DAY),
-    id: e.id,
-    time: e.time,
-    type: e.type,
-    rawProject: e.project,
-    change: e.change,
-    delivery: e.delivery,
-    source: e.source,
-    data: record.success ? record.data : {},
-    rawData: parsed,
-  };
-}
 
 /**
  * `text` through `removePrivateDetail()` with no project names, so names stay (Q1). Every path it replaces
@@ -347,82 +265,8 @@ function toToolEvent(e: LogEvent): ToolEvent {
   };
 }
 
-/** A data field as text: a string as it is, a number as its digits, anything else as JSON. */
-function field(e: LogEvent, name: string): string {
-  const value = e.data[name];
-  if (typeof value === "string") return value;
-  if (value === undefined) return "(none)";
-  return JSON.stringify(value);
-}
-
-const isAfter = (a: LogEvent, b: LogEvent): boolean =>
-  a.ms > b.ms || (a.ms === b.ms && a.seq > b.seq);
-
 // ---------------------------------------------------------------------------------------------------------
 // The change sections.
-
-function isAnswer(e: LogEvent): boolean {
-  if (e.type === "orc.owner.judged.v1") return true;
-  return e.type === "orc.owner.decided.v1" && e.data["decision"] !== "merged";
-}
-
-function rowsOf(events: readonly LogEvent[]): RetroRow[] {
-  const rows: RetroRow[] = [];
-  let previous = -1;
-  for (const [i, answer] of events.entries()) {
-    if (!isAnswer(answer)) continue;
-    const before = events.slice(0, i);
-    const escalation = before
-      .slice(previous + 1)
-      .findLast((e) => e.type === "orc.run.escalated.v1");
-    const command = before.findLast(
-      (e) => e.type === "orc.command.finished.v1",
-    );
-    const from = escalation ?? command;
-    const stop: RetroStop = escalation
-      ? {
-          kind: "escalated",
-          id: escalation.id,
-          escalation: field(escalation, "kind"),
-          count: field(escalation, "count"),
-        }
-      : command
-        ? {
-            kind: "command",
-            id: command.id,
-            command: field(command, "command"),
-            outcome: field(command, "outcome"),
-          }
-        : { kind: "none" };
-    rows.push({
-      stop,
-      answer: field(
-        answer,
-        answer.type === "orc.owner.judged.v1" ? "verdict" : "decision",
-      ),
-      answerId: answer.id,
-      waitedMinutes: from ? Math.floor((answer.ms - from.ms) / 60_000) : null,
-    });
-    previous = i;
-  }
-  return rows;
-}
-
-function countsOf(events: readonly LogEvent[]): RetroCounts {
-  const count = (test: (e: LogEvent) => boolean): number =>
-    events.filter(test).length;
-  const agent = (e: LogEvent): boolean => e.type === "orc.agent.finished.v1";
-  const review = (e: LogEvent): boolean => e.type === "orc.review.recorded.v1";
-  return {
-    buildAttempts: count((e) => agent(e) && e.data["agent"] === "engineering"),
-    specReviews: count((e) => review(e) && e.data["kind"] === "spec"),
-    codeReviews: count((e) => review(e) && e.data["kind"] === "code"),
-    ruleStops: count(
-      (e) => e.type === "orc.run.escalated.v1" && e.data["kind"] === "rules",
-    ),
-    timeouts: count((e) => agent(e) && e.data["outcome"] === "timed out"),
-  };
-}
 
 interface Covered {
   readonly accepted: z.infer<typeof AcceptedRow>;
@@ -646,15 +490,10 @@ async function runRetro(
   const eventRows = await deps.log.all(DELIVERY_EVENTS_SQL, [
     JSON.stringify(accepted.map((a) => a.delivery)),
   ]);
-  const byDelivery = new Map<string, LogEvent[]>();
-  for (const row of eventRows) {
-    const e = toLogEvent(row);
-    if (e.delivery === null) continue;
-    byDelivery.set(e.delivery, [...(byDelivery.get(e.delivery) ?? []), e]);
-  }
+  const deliveryEvents = byDelivery(eventRows);
   const covered: Covered[] = accepted.map((a) => ({
     accepted: a,
-    events: byDelivery.get(a.delivery) ?? [],
+    events: deliveryEvents.get(a.delivery) ?? [],
   }));
 
   // The range starts at the --since day, or at the earliest event of the changes covered.

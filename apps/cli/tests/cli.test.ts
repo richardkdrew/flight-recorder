@@ -393,6 +393,7 @@ describe("the answer tool", () => {
         "list_deliveries",
         "read_delivery",
         "find_events",
+        "delivery_facts",
         ANSWER_TOOL,
       ]);
       expect(tools.at(-1)?.input_schema).toEqual(REPLY_JSON_SCHEMA);

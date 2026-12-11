@@ -5,13 +5,13 @@ size: full
 criteria:
   - id: AC60
     kind: new
-    text: "On a made-up log of at least 353 events in at least 8 deliveries, one of them with more than 100 events, `flight ask` offers the model a tool `delivery_facts`, whose result for the input `{}` holds one entry for every delivery in the log, oldest first, with its id, change and project (the last segment of its path only), and says `truncated` false and `left_out` 0; and an answer citing every id in that result is printed, not withheld."
+    text: "On a made-up log of at least 353 events in at least 8 deliveries, one of them with more than 100 events and at least 11 build attempts, `flight ask` offers the model a tool `delivery_facts`, whose result for the input `{}` holds one entry for every delivery in the log, oldest first, with its id, change and project (the last segment of its path only), and says `truncated` false and `left_out` 0; and an answer citing every id in that result is printed, not withheld."
   - id: AC61
     kind: new
     text: "On a log whose facts are too large for one result, `delivery_facts` with `{}` says `truncated` true and `left_out` n, where n is the number of deliveries in the log less the entries it holds, and its `totals` still cover every delivery; called with the `delivery` of one left out, it returns that delivery's entry with `truncated` false."
   - id: AC62
     kind: new
-    text: "Each entry's `build_attempts` holds the count of that delivery's `orc.agent.finished.v1` events with agent `engineering`, and one item for each, oldest first, with its event id, its `outcome` as the log holds it, and how the attempt ended with that event's id, by the rule in the Approach."
+    text: "Each entry's `build_attempts` holds the count of that delivery's `orc.agent.finished.v1` events with agent `engineering`, and one item for each, oldest first, with its event id, its own `outcome` as the log holds it, and `events`: every failed check, code review verdict, escalation, command that ended `stopped` and owner's decision of that delivery after the run and before its next `engineering` or `test` run, in the log's order, each with its id and the label the Approach gives it, and nothing else. On the log of AC60, a `failed` run shows `failed` with the stopped command and the code review after it; and a run followed by an escalation, `allowed past review` and `sent back` shows all three, in that order."
   - id: AC63
     kind: new
     text: "Each entry gives the count and the event ids of that delivery's code review rounds sent back (`orc.review.recorded.v1`, kind `code`, verdict `changes_requested`) and of those passed (verdict `pass`), and of the owner's `sent back` decisions; spec reviews and `problems` verdicts are counted in none of them."
@@ -55,31 +55,53 @@ The site needs no change.
 
 **One new read-only tool, `delivery_facts`**, beside the four `flight ask` has.
 It is the lightest fix: one call answers the first four suggested questions, with no new command, dependency or state.
-It follows `AGENT-APPS.md` sections 1 and 2: it only reads, its input is parsed with a schema, its result is bounded, and every id it returns can be cited.
+It keeps to what the other tools do, as the owner's standards ask:
+
+- it only reads, so no question can change the log;
+- a schema checks its input, so a malformed call is refused and runs no query;
+- its size is capped, so a large log cannot fill the model's context;
+- every id it returns is recorded, so the citation check accepts it.
 
 Its input is `{ delivery?, project? }`, strict, filtering as the other tools do; `{}` covers every delivery.
-Its result, whose field names the acceptance tests rely on:
+Its result, whose field names the acceptance tests rely on, here with the export's figures and shortened to 1 of 7 deliveries and 2 of its 11 runs:
 
 ```json
 {
   "totals": {
-    "deliveries": 8, "build_attempts": 41, "code_reviews_sent_back": 19,
-    "code_reviews_passed": 9, "owner_sent_back": 6, "escalations": 4
+    "deliveries": 7, "build_attempts": 33, "code_reviews_sent_back": 18,
+    "code_reviews_passed": 15, "owner_sent_back": 10, "escalations": 4
   },
   "most_build_attempts": { "count": 11, "deliveries": ["<delivery id>"] },
-  "longest_wait": { "delivery": "<id>", "change": "flight-retro", "minutes": 1159, "...": "the rest of a wait" },
+  "longest_wait": { "delivery": "<id>", "change": "retro-private-detail", "minutes": 1670, "...": "the rest of a wait" },
   "deliveries": [
     {
-      "delivery": "<id>", "change": "flight-retro", "project": "flight-recorder",
+      "delivery": "<id>", "change": "prepared-answers", "project": "flight-recorder",
       "build_attempts": {
-        "count": 1,
-        "runs": [{ "id": "<id>", "outcome": "succeeded", "ended": "code review sent back", "ended_id": "<id>" }]
+        "count": 11,
+        "runs": [
+          {
+            "id": "<id>", "outcome": "failed",
+            "events": [
+              { "id": "<id>", "what": "stopped: send-back" },
+              { "id": "<id>", "what": "code review sent back" }
+            ]
+          },
+          {
+            "id": "<id>", "outcome": "succeeded",
+            "events": [
+              { "id": "<id>", "what": "code review sent back" },
+              { "id": "<id>", "what": "escalated: review rounds" },
+              { "id": "<id>", "what": "stopped: run" },
+              { "id": "<id>", "what": "owner: allowed past review" }
+            ]
+          }
+        ]
       },
-      "code_reviews": { "sent_back": 1, "passed": 0, "sent_back_ids": ["<id>"], "passed_ids": [] },
-      "owner_sent_back": { "count": 0, "ids": [] },
-      "escalations": [{ "id": "<id>", "kind": "rules", "count": 3, "answer": "allowed", "answer_id": "<id>" }],
+      "code_reviews": { "sent_back": 5, "passed": 6, "sent_back_ids": ["<id>"], "passed_ids": ["<id>"] },
+      "owner_sent_back": { "count": 5, "ids": ["<id>"] },
+      "escalations": [{ "id": "<id>", "kind": "review rounds", "count": 3, "answer": "allowed past review", "answer_id": "<id>" }],
       "waits": [
-        { "minutes": 1159, "waited": "19 h 19 min", "step": "run", "stop_id": "<id>", "answer": "sent back", "answer_id": "<id>" }
+        { "minutes": 193, "waited": "3 h 13 min", "step": "send-back", "stop_id": "<id>", "answer": "accepted", "answer_id": "<id>" }
       ]
     }
   ],
@@ -90,17 +112,18 @@ Its result, whose field names the acceptance tests rely on:
 
 `most_build_attempts` and `longest_wait` are null when there is no attempt or no wait.
 
-**How an attempt ended** (AC62).
-Every engineering run in the real export has the outcome `succeeded`, so the outcome alone would not say what stopped a change.
-`ended` is the last of these events in the same delivery after the run and before the next `engineering` or `test` agent run:
+**What happened to each attempt** (AC62).
+A run's `outcome` is its own, as the log holds it: in the export, 32 of the 33 engineering runs are `succeeded` and one of prepared-answers' 11 is `failed`.
+Its `events` are everything in the same delivery that set it back, stopped it or decided it, after the run and before the next `engineering` or `test` agent run, in the log's order, each with its id and one of these labels as `what`:
 
 - `checks failed`: `orc.checks.recorded.v1` with `passed` false (or a `failed` count above 0, as the synthetic data set has it);
-- `code review sent back` or `code review passed`: a code review's verdict;
+- `code review sent back` or `code review passed`: a code review's verdict, `changes_requested` or `pass`;
 - `escalated: <kind>`: an escalation;
-- `owner: <decision>`: the owner's `sent back`, `reopened` or `accepted`.
+- `stopped: <command>`: an `orc.command.finished.v1` with outcome `stopped`;
+- `owner: <decision>`: any `orc.owner.decided.v1`, such as `owner: allowed`, `owner: allowed past review` or `owner: sent back`.
 
-`ended_id` is that event's id.
-With none of them, `ended` is the run's own outcome and `ended_id` its own id.
+`events` is empty when there are none.
+All of them are kept, because the last one alone would hide a failed run, or an escalation that a send-back or an acceptance followed.
 
 **The same code as the retro** (AC65, AC67).
 The parts of `retro.ts` that read a delivery's events, count its attempts and reviews and work out its stops, answers and waits move to a new core module, which `retro.ts` and `tools.ts` both import, so there is one definition of each.
@@ -110,11 +133,12 @@ Orc records a verdict (`problems`, `works`) beside the owner's decision, and the
 **Not cut off** (AC60, AC61).
 Today's results stop at 100 rows or 32,768 bytes, which is what cut off the read of the largest delivery.
 `delivery_facts` has its own cap, 65,536 bytes and no row cap, set in `limits.ts`.
-I estimate the 353-event export's facts at 20 to 30 KB.
+The 353-event export's result measures 18,448 bytes, 28% of that cap: 7 deliveries, 33 runs with 63 events under them, and 42 waits, the largest delivery taking 5,117 bytes.
 Over the cap it drops whole deliveries from the end and says so with `truncated` and `left_out`; `totals`, `most_build_attempts` and `longest_wait` always cover every delivery.
 
 **The prompts.**
-In `ask.md`, the first four suggested questions' entries call `delivery_facts` once and use its counts, waits and ids as they are; the tool is listed with the others and named for any question about counts or waits.
+In `ask.md`, the first four suggested questions' entries call `delivery_facts` once and use its counts, waits and ids as they are; what stopped a change is read from its runs' `outcome` and `events`.
+The tool is listed with the others and named for any question about counts or waits.
 The fifth, on friction notes, keeps its recipe, since nothing there is counted from events.
 In `retro.md`, the sentence of AC69 joins the rules.
 
@@ -137,13 +161,15 @@ I have updated `docs/ARCHITECTURE.md` with this draft; nothing here is hard to r
 
 ## Assumptions
 
+- What happens between a `test` run and the next `engineering` run is under no attempt, by your rule. In the export that is one stretch of prepared-answers: two failed checks, your `corrected tests` and a stopped `send-back`.
+- The owner's verdicts after the fact (`works`, `problems`) are not decisions, so they are not among an attempt's events.
+- I measured the 18,448 bytes by writing out the export's whole result by hand, by the rules above, with every id at its full 32 characters, and checking its length; the code does not exist yet, so your `flight prepare` run is the first real one.
 - A wait is what the retro already calls one: from the last escalation or finished command before the owner's answer to that answer; time before a command with no recorded answer, such as `spec-review`, is not counted.
 - "First answer" to an escalation uses the retro's rule for an answer, so `merged` is never one.
 - Decisions with no delivery, such as `released`, are in no delivery's facts, as in the retro.
 - Two escalations before one answer both show that answer.
 - v0.5.1 is the tag orc makes when you release; no file in the repository holds the version.
-- `AGENT-APPS.md` asks for an eval run when a prompt changes; there is no `make eval` yet, so your `flight prepare` run stands in for it.
-- The 353-event export is not in the site's repository (its data set has 237 events), so I checked the rules and the size against that one.
+- The tests replay recorded replies, so they cannot show whether the new prompts make a live model answer better, and there is no `make eval` yet to score it; your `flight prepare` run stands in for that.
 
 ## Later
 

@@ -11,7 +11,7 @@ criteria:
     text: "On a log whose facts are too large for one result, `delivery_facts` with `{}` says `truncated` true and `left_out` n, where n is the number of deliveries in the log less the entries it holds, and its `totals` still cover every delivery; called with the `delivery` of one left out, it returns that delivery's entry with `truncated` false."
   - id: AC62
     kind: new
-    text: "Each entry's `build_attempts` holds the count of that delivery's `orc.agent.finished.v1` events with agent `engineering`, and one item for each, oldest first, with its event id, its own `outcome` as the log holds it, and `events`: every failed check, code review verdict, escalation, command that ended `stopped` and owner's decision of that delivery after the run and before its next `engineering` or `test` run, in the log's order, each with its id and the label the Approach gives it, and nothing else. On the log of AC60, a `failed` run shows `failed` with the stopped command and the code review after it; and a run followed by an escalation, `allowed past review` and `sent back` shows all three, in that order."
+    text: "Each entry's `build_attempts` holds the count of that delivery's `orc.agent.finished.v1` events with agent `engineering`, and one item for each, oldest first, with its event id, its own `outcome` as the log holds it, and `events`: every failed check, code review verdict, escalation, command that ended `stopped` and owner's decision of that delivery after the run and before its next `engineering` run, or to the end of the delivery when there is none, in the log's order, each with its id and the label the Approach gives it, and nothing else. On the log of AC60, a `failed` run shows `failed` with the stopped command and the code review after it; a run followed by an escalation, `allowed past review` and `sent back` shows all three, in that order; two failed checks, `corrected tests` and a stopped `send-back` that follow a `test` run between two engineering runs are all under the earlier one; and a failed check before the delivery's first engineering run is under none."
   - id: AC63
     kind: new
     text: "Each entry gives the count and the event ids of that delivery's code review rounds sent back (`orc.review.recorded.v1`, kind `code`, verdict `changes_requested`) and of those passed (verdict `pass`), and of the owner's `sent back` decisions; spec reviews and `problems` verdicts are counted in none of them."
@@ -114,7 +114,7 @@ Its result, whose field names the acceptance tests rely on, here with the export
 
 **What happened to each attempt** (AC62).
 A run's `outcome` is its own, as the log holds it: in the export, 32 of the 33 engineering runs are `succeeded` and one of prepared-answers' 11 is `failed`.
-Its `events` are everything in the same delivery that set it back, stopped it or decided it, after the run and before the next `engineering` or `test` agent run, in the log's order, each with its id and one of these labels as `what`:
+Its `events` are everything in the same delivery that set it back, stopped it or decided it, after the run and until the next `engineering` run or the end of the delivery, in the log's order, each with its id and one of these labels as `what`:
 
 - `checks failed`: `orc.checks.recorded.v1` with `passed` false (or a `failed` count above 0, as the synthetic data set has it);
 - `code review sent back` or `code review passed`: a code review's verdict, `changes_requested` or `pass`;
@@ -123,6 +123,8 @@ Its `events` are everything in the same delivery that set it back, stopped it or
 - `owner: <decision>`: any `orc.owner.decided.v1`, such as `owner: allowed`, `owner: allowed past review` or `owner: sent back`.
 
 `events` is empty when there are none.
+A `test` run does not end the list.
+Events before the first engineering run are under no run, because the new tests are expected to fail then.
 All of them are kept, because the last one alone would hide a failed run, or an escalation that a send-back or an acceptance followed.
 
 **The same code as the retro** (AC65, AC67).
@@ -133,7 +135,7 @@ Orc records a verdict (`problems`, `works`) beside the owner's decision, and the
 **Not cut off** (AC60, AC61).
 Today's results stop at 100 rows or 32,768 bytes, which is what cut off the read of the largest delivery.
 `delivery_facts` has its own cap, 65,536 bytes and no row cap, set in `limits.ts`.
-The 353-event export's result measures 18,448 bytes, 28% of that cap: 7 deliveries, 33 runs with 63 events under them, and 42 waits, the largest delivery taking 5,117 bytes.
+The 353-event export's result is an estimated 18,448 bytes, 28% of that cap, for 7 deliveries, 33 runs and 42 waits.
 Over the cap it drops whole deliveries from the end and says so with `truncated` and `left_out`; `totals`, `most_build_attempts` and `longest_wait` always cover every delivery.
 
 **The prompts.**
@@ -161,9 +163,9 @@ I have updated `docs/ARCHITECTURE.md` with this draft; nothing here is hard to r
 
 ## Assumptions
 
-- What happens between a `test` run and the next `engineering` run is under no attempt, by your rule. In the export that is one stretch of prepared-answers: two failed checks, your `corrected tests` and a stopped `send-back`.
+- What happens between a `test` run and the next `engineering` run is under the engineering run before it, by your rule. In the export that is one stretch of prepared-answers: two failed checks, your `corrected tests` and a stopped `send-back`.
 - The owner's verdicts after the fact (`works`, `problems`) are not decisions, so they are not among an attempt's events.
-- I measured the 18,448 bytes by writing out the export's whole result by hand, by the rules above, with every id at its full 32 characters, and checking its length; the code does not exist yet, so your `flight prepare` run is the first real one.
+- The 18,448 bytes is an estimate: I wrote out the export's whole result by hand before the four events above joined it, and they add a few hundred bytes. The code does not exist yet, so your `flight prepare` run is the first real measure.
 - A wait is what the retro already calls one: from the last escalation or finished command before the owner's answer to that answer; time before a command with no recorded answer, such as `spec-review`, is not counted.
 - "First answer" to an escalation uses the retro's rule for an answer, so `merged` is never one.
 - Decisions with no delivery, such as `released`, are in no delivery's facts, as in the retro.

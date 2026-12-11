@@ -14,7 +14,6 @@ Read `docs/ARCHITECTURE.md` and `docs/adr/` first; these are the things they do 
 - `.worktrees/` holds the git worktrees of changes in progress: it is ignored by git, eslint and Prettier, so `make check` in the main checkout does not see them.
   A new tool that scans the whole repository must ignore it too.
 - `README.md` is checked by Prettier (only `docs/` is ignored), and an acceptance test fails it if any line of 40 or more characters is copied word for word from `docs/ARCHITECTURE.md`.
-  AC74 also freezes it: with its two site-link lines removed it must equal `acceptance/fixtures/readme-d7071a9.md`, so any change that edits the README must say in its spec that it replaces AC74.
 - `.npmrc` (`save-exact`, `ignore-scripts`, `engine-strict`, as the spec asks) is not in the repository yet: the engineering agent was not allowed to write it.
   Until it is, pass `--ignore-scripts` and `--save-exact` to npm yourself, as the Makefile does.
 

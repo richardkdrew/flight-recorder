@@ -1,6 +1,6 @@
 ---
 title: The site link
-status: draft
+status: approved
 size: small
 criteria:
   - id: AC72

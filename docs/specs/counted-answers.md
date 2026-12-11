@@ -1,6 +1,6 @@
 ---
 title: Counted answers
-status: draft
+status: approved
 size: full
 criteria:
   - id: AC60

@@ -14,6 +14,7 @@ export type { CitationFailure } from "./citations.ts";
 export {
   BYTE_CAP,
   DEFAULT_LIMITS,
+  DELIVERY_FACTS_BYTE_CAP,
   RETRO_DATA_LIMIT_BYTES,
   RETRO_LAST,
   RETRO_MOST,
@@ -21,6 +22,7 @@ export {
   ROW_CAP,
 } from "./limits.ts";
 export type { LimitOverrides, Limits } from "./limits.ts";
+export type { RetroCounts, RetroRow, RetroStop } from "./delivery-events.ts";
 export { projectName } from "./log.ts";
 export type { ModelRequest, ModelRunner, RunnableTool } from "./model.ts";
 export { ANSWER_TOOL, Reply, REPLY_JSON_SCHEMA } from "./reply.ts";
@@ -30,7 +32,6 @@ export { isDay, retro, RETRO_REPLY_JSON_SCHEMA } from "./retro.ts";
 export type {
   RetroCause,
   RetroChange,
-  RetroCounts,
   RetroDeps,
   RetroFacts,
   RetroFailure,
@@ -40,8 +41,6 @@ export type {
   RetroOutcome,
   RetroRecord,
   RetroResult,
-  RetroRow,
-  RetroStop,
 } from "./retro.ts";
 export { renderRetro } from "./retro-markdown.ts";
 export { propose } from "./propose.ts";

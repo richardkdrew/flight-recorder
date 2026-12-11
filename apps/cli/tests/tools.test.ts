@@ -1,4 +1,4 @@
-// The four tools, as the model sees them: what each returns, their filters, their caps, and that a project
+// The agent's tools but `delivery_facts` (delivery-facts.test.ts), as the model sees them: what each returns, their filters, their caps, and that a project
 // reaches the model only as its folder name.
 
 import { describe, expect, test } from "vitest";

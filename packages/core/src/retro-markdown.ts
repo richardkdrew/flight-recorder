@@ -3,12 +3,12 @@
 // control characters are removed, newlines become spaces, Markdown syntax is escaped so it prints as written,
 // and `|` is escaped in table cells.
 
+import { waitedText, type RetroRow } from "./delivery-events.ts";
 import type {
   RetroChange,
   RetroFacts,
   RetroNote,
   RetroResult,
-  RetroRow,
 } from "./retro.ts";
 
 // Control characters, newlines and tabs included, so untrusted text stays on its line and cannot drive a terminal.
@@ -59,12 +59,6 @@ export function day(time: string): string {
 
 export const plural = (n: number, one: string, many: string): string =>
   `${String(n)} ${n === 1 ? one : many}`;
-
-export function waited(minutes: number | null): string {
-  if (minutes === null) return "";
-  if (minutes < 60) return `${String(minutes)} min`;
-  return `${String(Math.floor(minutes / 60))} h ${String(minutes % 60)} min`;
-}
 
 function title(facts: RetroFacts): string {
   const n = facts.changes.length;
@@ -121,7 +115,7 @@ function changeSection(change: RetroChange): string[] {
         ...stopCells(row),
         markdownText(row.answer),
         code(row.answerId),
-        waited(row.waitedMinutes),
+        row.waitedMinutes === null ? "" : waitedText(row.waitedMinutes),
       ];
       return `| ${cells.map(cell).join(" | ")} |`;
     }),

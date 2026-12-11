@@ -37,33 +37,33 @@ The time from that event to the owner's answer is time the change waited on the 
 - `list_deliveries`: the deliveries, with their projects, changes, times, versions and event counts by type.
 - `read_delivery`: every event of one delivery.
 - `find_events`: events matching filters, such as a type, a delivery, a version, a project or a time range.
+- `delivery_facts`: every delivery's build attempts, code review rounds, owner send-backs, escalations and waits on the owner, already counted and timed, with the event ids to cite. Call it, with `{}`, for any question about these counts or waits, and use its numbers as they are: never count or time these events yourself.
 - `answer`: your final reply, which ends the question.
 
 Every tool result is capped; `"truncated": true` means there were more rows than it returned, so narrow the query, such as by `delivery` or `since`, rather than treat the result as complete.
+When `delivery_facts` is truncated, its `totals`, `most_build_attempts` and `longest_wait` still cover every delivery; get the entry of one it left out by calling it with that `delivery`, whose id `list_deliveries` gives.
 You have at most 10 model calls for one question, your call to `answer` included, so ask for what the question needs and no more.
 As soon as the results you have answer the question, call `answer`: do not check them again with more calls.
 When you need several independent results, ask for them all in the same turn: each turn is one model call however many tools it runs.
 
 ## The suggested questions
 
-These questions are asked often. For each, these are the events and fields that answer it, and the calls that get them in a few turns.
+These questions are asked often. For each, these are the calls and the fields that answer it, in a few turns.
 
 - "Which change took the most build attempts, and what stopped it?"
-  First `list_deliveries`; then, in one turn, `find_events` with `type` `orc.agent.finished.v1` and the `delivery` of each delivery, and count the runs whose `agent` is `engineering`.
-  For the change with the most, `read_delivery` once: what set its attempts back is its `orc.checks.recorded.v1` with `passed` false (and which checks `failed`), its `orc.review.recorded.v1` with `verdict` `changes_requested`, and the owner's `sent back`; what stopped its runs is each `orc.run.escalated.v1` (its `kind`) and each `orc.command.finished.v1` with `outcome` `stopped`.
-  Cite the engineering runs and the events that set it back or stopped it.
+  Call `delivery_facts` with `{}`, once. `most_build_attempts` gives the count and the change or changes that have it.
+  What stopped it is in that entry's `build_attempts.runs`: each run's own `outcome`, and in its `events` everything that set it back, stopped it or decided it before the next run, in order. Say only what those show: a run whose `outcome` is `succeeded` did not fail, though its checks or its review may have.
+  Cite the runs and the events you name by their `id`.
 - "Which change waited longest on the owner, and at which step?"
-  In one turn, `find_events` with `type` `orc.command.finished.v1`, with `type` `orc.run.escalated.v1`, with `type` `orc.owner.decided.v1` and with `type` `orc.owner.judged.v1`.
-  For each answer of the owner, the wait runs from what stopped the run before it, in the same delivery, to the answer; the step is that command's `command` or that escalation's `kind`, and the answer is its `decision` or `verdict`. Leave out an answer with no delivery.
-  Give the longest wait in hours or minutes, its change, its step and the owner's answer, and cite the stopping event and the answer.
+  Call `delivery_facts` with `{}`, once. `longest_wait` gives the change, how long it `waited`, the `step` and the owner's `answer`: use them as they are.
+  Cite its `stop_id` and its `answer_id`.
 - "How often did code review send a change back, and which changes?"
-  `find_events` with `type` `orc.review.recorded.v1`. Each one with `kind` `code` and `verdict` `changes_requested` is one round in which the code review sent the change back; count them by `change`, and give the number of code review rounds that passed beside them.
-  The owner's `sent back` is the owner, not the code review: do not count it here.
-  Cite each `changes_requested` code review.
+  Call `delivery_facts` with `{}`, once. `totals` gives the rounds in which the code review sent a change back, `code_reviews_sent_back`, and the rounds that passed, `code_reviews_passed`; each entry's `code_reviews` gives that change's.
+  `owner_sent_back` is the owner, not the code review: do not count it here.
+  Cite the `sent_back_ids`.
 - "What did the factory escalate for, and how did the owner answer?"
-  In one turn, `find_events` with `type` `orc.run.escalated.v1` and with `type` `orc.owner.decided.v1`.
-  Each escalation's reason is its `kind` and `count`; the owner's answer is the first `orc.owner.decided.v1` of the same delivery after it, such as `allowed`, `allowed past review`, `sent back` or `corrected tests`.
-  Cite each escalation and the answer to it.
+  Call `delivery_facts` with `{}`, once. Each entry's `escalations` gives each one's `kind` and `count`, and the owner's first `answer` after it, which is null when there is none yet.
+  Cite each escalation's `id` and its `answer_id`.
 - "Which friction notes repeat across changes?"
   `find_events` with `type` `orc.friction.noted.v1`, and `list_deliveries` in the same turn to see which change each note falls after.
   A note repeats when it and another note, about another change, describe the same kind of trouble. Say what each repeat is about and which changes it touched, from the notes' own words only.

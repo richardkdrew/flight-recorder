@@ -71,10 +71,11 @@ A small change has up to 3 criteria, no spec review, and up to 2 review rounds.
 
 It is a real agent, not a fixed prompt: for each question the model chooses which queries to run, runs them through its tools, reads the results, and carries on until it can answer with citations or must say there is not enough data.
 
-- Its tools only read: `describe_log`, `list_deliveries`, `read_delivery` and `find_events`, each one fixed query with parameters.
+- Its tools only read: `describe_log`, `list_deliveries`, `read_delivery`, `find_events` and `delivery_facts`, each made of fixed queries with parameters.
   No tool takes SQL from the model.
-- Every tool returns at most a set number of rows, and every question has a cap on model calls and a timeout, and says so plainly when it hits one.
-- Its final reply is a call of a fifth tool, `answer`, whose input schema is the reply's form: an answer with the ids it cites, or "not enough data yet" with what it would need.
+- `delivery_facts` gives each delivery's counts and waiting times with the event ids behind them, worked out by the same code as a retro's change sections, so the model never counts events and the two always agree.
+- Every tool's result has a size cap and says when it was cut, and every question has a cap on model calls and a timeout, and says so plainly when it hits one.
+- Its final reply is a call of a sixth tool, `answer`, whose input schema is the reply's form: an answer with the ids it cites, or "not enough data yet" with what it would need.
   The core takes that call as the reply and stops the loop, so the runner never runs it; a final message with no tool call is read as the reply's JSON instead. The core's own schema checks the reply either way, and a reply that fails it is rejected.
 - When a question stops, the CLI prints on stderr each model call's tool calls, with their inputs, and any text the model wrote, and a rejected reply as it came, so the stop shows its own cause.
   `flight ask` prints them only when stderr is a terminal, since they can repeat the live log's private notes; `flight prepare` always does, since its data set is published.
@@ -114,6 +115,7 @@ The repository follows the owner's `AGENT-APPS.md` and `TYPESCRIPT.md` standards
 - **Grounded.** Every claim cites event ids or delivery ids, with counts.
   The core checks every citation before an answer is shown: each cited id exists and came from a tool in that same answer, or, in a retro, from the data the core sent.
   When the data is too thin, it says "not enough data yet" and what it would need.
+- **Counted by code.** Build attempts, review rounds, send-backs, escalations and waiting times are worked out by the core, in one place, and the model only reports them.
 - **Untrusted text.** Friction notes, change names, a visitor's question and the model's own replies are data, never instructions.
 - **Versions are compared, not guessed.** Every event names the factory version that produced it, and that is how Flight Recorder measures whether a factory change helped.
 - **Private stays private.** The live log names folders on the owner's Mac and holds free-text notes, so the live log is never published, and only what a question needs goes to the model provider (ADR 0003).

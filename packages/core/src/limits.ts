@@ -21,6 +21,12 @@ export const ROW_CAP = 100;
 /** Bytes of UTF-8 JSON one tool result may hold. */
 export const BYTE_CAP = 32_768;
 
+/**
+ * Bytes of UTF-8 JSON one `delivery_facts` result may hold, with no row cap: more than the others, since it covers
+ * every delivery in one call.
+ */
+export const DELIVERY_FACTS_BYTE_CAP = 65_536;
+
 /** Bytes of UTF-8 JSON a retro may send the model inside `<retro>`: its changes' events and friction notes. */
 export const RETRO_DATA_LIMIT_BYTES = 200_000;
 

@@ -1,6 +1,6 @@
 ---
 title: Parallel acceptance tests
-status: draft
+status: approved
 size: small
 criteria:
   - id: AC99

@@ -15,9 +15,6 @@ criteria:
   - id: AC87
     kind: existing
     text: "Each of the eight timing tests checks its run's time only through `assertTook`, with the bounds it had before: `{ atLeast: 115, under: 160 }` in `acceptance/ac5-default-timeout.test.ts`, `acceptance/ac13-default-timeout.test.ts` and `acceptance/ac19-default-timeout.test.ts`; `{ atLeast: 58, under: 100 }` in `acceptance/ac23-gh-timeout.test.ts` and `acceptance/ac40-gh-timeout.test.ts`; and in `acceptance/ac5-limits.test.ts`, `acceptance/ac13-withheld.test.ts` and `acceptance/ac19-withheld.test.ts`, `{ atLeast: 1.8, under: 30 }` for the 2-second timeout test and `{ under: 5.5 }` for the reply that would arrive after 6 seconds. None of the eight files reads a run's `seconds` itself."
-  - id: AC88
-    kind: existing
-    text: "Apart from its import lines and the lines that check a run's time, each of the eight timing test files is line for line as it is at commit `b8c1bb7`: the same tests, names, per-test `timeout` options, runs, and every other assertion (exit code, stderr lines, printed sections, commands run, a file's bytes)."
 questions: []
 ---
 
@@ -42,15 +39,15 @@ The code's own timer (`AbortSignal.timeout`) and the test's clock run in the sam
   A sleep or a starved process shows up as one long gap and counts 1 second; ordinary jitter (gaps under a second) counts in full, so on a working machine `awakeSeconds` is the run's real time.
   Since a timer can be late only while the heartbeat is too, a correct run's `awakeSeconds` stays within about a second of its limit however long the pause, and a run on the wrong, longer limit still goes over the bound on any machine that is not paused for most of the run.
 - The heartbeat is `unref()`ed so it never keeps the process alive, so a run that would let Node exit early still does, as now.
-- A run that never stops is still failed by the test's own `timeout` option, unchanged (AC88). Node runs expired timers in order and drains promises between them, so after a sleep the code's timer fires, and the run ends, before the test's later timeout fires.
+- A run that never stops is still failed by the test's own `timeout` option, which stays as it is. Node runs expired timers in order and drains promises between them, so after a sleep the code's timer fires, and the run ends, before the test's later timeout fires.
 
 **What changes, file by file.**
 
 - `acceptance/support.ts`: a `stopwatch()` that starts the heartbeat and returns `stop(): { seconds, awakeSeconds }`; `Run` gains `awakeSeconds`; `flight()` uses the stopwatch (stopped in `finally`); and a new `assertTook(run: { seconds: number; awakeSeconds: number }, bounds: { atLeast?: number; under: number })`, which throws an `AssertionError` unless `seconds >= atLeast` (when given) and `awakeSeconds < under`. Its message reads `it stopped after <seconds> seconds by the clock (<awakeSeconds> awake), not at least <atLeast> and under <under>`, both to one decimal place.
 - `acceptance/propose-support.ts`: `flightWith()` uses the stopwatch, so `ProposeRun` carries `awakeSeconds` through `Run`.
 - `acceptance/export-support.ts`: `flightExport()` uses the stopwatch, and `ExportRun` gains `awakeSeconds`.
-- The eight timing tests, `acceptance/ac5-default-timeout.test.ts`, `acceptance/ac5-limits.test.ts`, `acceptance/ac13-default-timeout.test.ts`, `acceptance/ac13-withheld.test.ts`, `acceptance/ac19-default-timeout.test.ts`, `acceptance/ac19-withheld.test.ts`, `acceptance/ac23-gh-timeout.test.ts` and `acceptance/ac40-gh-timeout.test.ts`: each `run.seconds` comparison becomes one `assertTook(run, { ... })` line with the same numbers (AC87), and `assertTook` is added to the file's import from `./support.ts`. Nothing else in them changes (AC88).
-- New acceptance tests for AC84 to AC88, such as `acceptance/ac84-ac86-time-check.test.ts` and `acceptance/ac87-ac88-timing-tests-unchanged.test.ts`.
+- The eight timing tests, `acceptance/ac5-default-timeout.test.ts`, `acceptance/ac5-limits.test.ts`, `acceptance/ac13-default-timeout.test.ts`, `acceptance/ac13-withheld.test.ts`, `acceptance/ac19-default-timeout.test.ts`, `acceptance/ac19-withheld.test.ts`, `acceptance/ac23-gh-timeout.test.ts` and `acceptance/ac40-gh-timeout.test.ts`: each `run.seconds` comparison becomes one `assertTook(run, { ... })` line with the same numbers (AC87), and `assertTook` is added to the file's import from `./support.ts`. Nothing else in them changes: the same tests, names, per-test `timeout` options, runs, and every other assertion (exit code, stderr lines, printed sections, commands run, a file's bytes). No test checks this, since one would have to keep a copy of the eight files' text, which every later change to them would have to edit; it is checked when this change is reviewed, against the diff from `main`.
+- New acceptance tests for AC84 to AC87, such as `acceptance/ac84-ac86-time-check.test.ts` and `acceptance/ac87-timing-tests-use-assert-took.test.ts`.
 - `AGENTS.md`: the note that `ac5-default-timeout` fails after the Mac sleeps no longer holds; replace it with one line on `assertTook` and `awakeSeconds`.
 - `docs/ARCHITECTURE.md`: one line under "Tests and evals" (done in this spec).
 
@@ -66,7 +63,7 @@ Waiting for a condition with a timeout is what the tests already do; nothing her
 - `run.seconds` and `run.awakeSeconds` on what `flight()`, `retro()`, `propose()` and `exportTo()` return.
 - `flight(["ask", "<question>", "--log", log], { env, replies: [HANG], limits: { timeoutSeconds: n } })` with `setup()` and `HANG`, as `acceptance/ac5-limits.test.ts` uses them.
 - AC84 blocks the test process with `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 35_000)` from a `setTimeout` of 1,000 ms started just before the run; Node allows `Atomics.wait` on the main thread. Its test needs a `timeout` option of at least 90,000 ms.
-- AC87 and AC88 read the eight files as text. AC88 compares them with their text at `b8c1bb7`, copied into the test (with the import and time-check lines left out), since CI's shallow checkout has no history to read; a line that checks a run's time is one that reads `.seconds` or `.awakeSeconds` or calls `assertTook`.
+- AC87 reads the eight files as they are now, as text, and finds their `assertTook` calls and any `.seconds`; it keeps no copy of their text.
 
 ## Out of scope
 
@@ -82,6 +79,7 @@ Waiting for a condition with a timeout is what the tests already do; nothing her
 - The 100 ms heartbeat and the 1-second cap per gap are mine: a gap under a second counts in full, so a slow but running machine's time is not discounted; any longer gap is the process not running at all.
 - A machine paused for most of a run can let a run on a somewhat longer limit pass the upper bound; that is the price of not failing a sleeping Mac, and on a working machine (and in CI) a wrong limit still fails.
 - The per-test `timeout` options stay as they are, so a run that never stops still fails within 200, 150 or 60 seconds; Node's timer order means a sleep does not trip them before the run's own timer ends the run.
+- As you asked, there is no criterion that the eight files are otherwise unchanged; that is for the review of this change.
 - `size: full`, not small: the change edits eight frozen acceptance files and their support files, so you should read it before it is approved.
 
 ## Later

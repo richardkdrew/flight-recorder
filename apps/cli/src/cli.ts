@@ -553,8 +553,13 @@ function proposalFailureLine(failure: ProposalFailure): string {
       return "stopped: cancelled";
     case "model_error":
       return `stopped: the model call failed: ${oneLine(failure.message)}`;
+    case "budget_spent":
+      return BUDGET_SPENT_LINE;
   }
 }
+
+/** The CLI passes no spending ledger, so it never sees this; every failure kind still has its line. */
+const BUDGET_SPENT_LINE = "stopped: today's spending cap is reached";
 
 function retroFailureLine(failure: RetroFailure): string {
   switch (failure.kind) {
@@ -572,6 +577,8 @@ function retroFailureLine(failure: RetroFailure): string {
       return "stopped: cancelled";
     case "model_error":
       return `stopped: the model call failed: ${oneLine(failure.message)}`;
+    case "budget_spent":
+      return BUDGET_SPENT_LINE;
   }
 }
 
@@ -598,6 +605,8 @@ function failureLine(failure: AskFailure): string {
       return "stopped: cancelled";
     case "model_error":
       return `stopped: the model call failed: ${oneLine(failure.message)}`;
+    case "budget_spent":
+      return BUDGET_SPENT_LINE;
   }
 }
 

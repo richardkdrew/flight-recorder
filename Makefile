@@ -6,7 +6,7 @@ NODE_RUN := $(if $(shell command -v fnm 2>/dev/null),fnm exec --using=.node-vers
 # checkout installs the locked packages first instead of npx fetching a lone copy of the tool.
 PACKAGES := node_modules/.package-lock.json
 
-.PHONY: setup check check-format check-lint check-types test check-audit acceptance build dev install record
+.PHONY: setup check check-format check-lint check-types test check-audit acceptance build pack-core dev install record
 
 setup:
 	$(NODE_RUN) npm ci --ignore-scripts
@@ -39,6 +39,11 @@ acceptance:
 # runs from any folder and keeps working after this checkout is moved or deleted.
 build: $(PACKAGES)
 	$(NODE_RUN) scripts/build-dist
+
+# The core for the site's Worker (ADR 0012), run on a release's tagged commit: dist/core/flight-core-<version>.tgz,
+# printed as `packed <path>`. It refuses an untagged or unclean commit. make build removes dist/, so run it on its own.
+pack-core: $(PACKAGES)
+	$(NODE_RUN) scripts/pack-core
 
 # Records the replies of the cases that are not hand-written again, from the live model on the synthetic
 # log. It needs ANTHROPIC_API_KEY and spends a little; make check never runs it.

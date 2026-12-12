@@ -7,15 +7,23 @@ import type { LogReader } from "./log.ts";
 import { ModelReply, replyText, type ModelRunner } from "./model.ts";
 import { ANSWER_TOOL, answerTool, checkReply, parseReply } from "./reply.ts";
 import type { Result } from "./result.ts";
+import { assertPriced, costUsd, type Spending } from "./spending.ts";
 import { makeTools } from "./tools.ts";
 
-/** The model, named once (ADR 0003). */
+/** The model, named once (ADR 0003): the default, which the CLI uses; a runtime may pass another as `modelId`. */
 export const MODEL = "claude-sonnet-5-5";
 
 export interface AskDeps {
   readonly log: LogReader;
   /** The tool runner of the model provider, such as the Anthropic SDK's. */
   readonly model: ModelRunner;
+  /** The model every request names, and every record; MODEL when absent (ADR 0012). */
+  readonly modelId?: string | undefined;
+  /**
+   * The runtime's spending ledger, asked before each request and told each reply's cost; absent, nothing is
+   * capped. With it, a model the core does not price is refused before any request.
+   */
+  readonly spending?: Spending | undefined;
   /** The text of prompts/ask.md, which the entry point reads. */
   readonly prompt: string;
   /** Milliseconds from any fixed point; only differences are used. */
@@ -64,6 +72,8 @@ export type AskFailure = (
     }
   | { readonly kind: "cancelled" }
   | { readonly kind: "model_error"; readonly message: string }
+  /** The spending ledger refused the next request: the run stops, with no partial answer. */
+  | { readonly kind: "budget_spent" }
 ) & {
   readonly record: AskRecord;
   /** What each model call of the question asked for and wrote, in order, so a stop shows its own cause. */
@@ -132,6 +142,8 @@ export async function ask(
   question: string,
   deps: AskDeps,
 ): Promise<Result<AskOutcome, AskFailure>> {
+  const model = deps.modelId ?? MODEL;
+  assertPriced(model, deps.spending);
   const limits = resolveLimits(deps.limits);
   const started = deps.clock();
   const promptHash = await sha256(deps.prompt);
@@ -145,7 +157,7 @@ export async function ask(
   const steps: AskStep[] = [];
 
   const record = (outcome: AskRecord["outcome"]): AskRecord => ({
-    model: MODEL,
+    model,
     promptHash,
     calls: usage.calls,
     inputTokens: usage.inputTokens,
@@ -175,7 +187,7 @@ export async function ask(
 
   const replies = deps.model(
     {
-      model: MODEL,
+      model,
       max_tokens: limits.outputTokens,
       system: deps.prompt,
       messages: [{ role: "user", content: questionMessage(question) }],
@@ -184,10 +196,33 @@ export async function ask(
     signal,
   );
 
+  // The runner is stepped by hand rather than with `for await`, so the ledger is asked before each `next()`, which
+  // is what sends the next request. Leaving early closes it, as `for await` would; a runner that ended or threw is
+  // left as it is, as `for await` leaves it. The ledger's own errors are not the model's, so they reject the call.
+  const runner = replies[Symbol.asyncIterator]();
+  let open = true;
   let final: ModelReply | undefined;
   try {
     // Each step is one model call; the runner runs the tools it asks for before the next step.
-    for await (const raw of replies) {
+    for (;;) {
+      if (deps.spending && !(await deps.spending.allow())) {
+        return stop({ kind: "budget_spent" });
+      }
+      let next: IteratorResult<unknown>;
+      try {
+        next = await runner.next();
+      } catch (error) {
+        open = false;
+        return (
+          interrupted() ??
+          stop({ kind: "model_error", message: describeError(error) })
+        );
+      }
+      if (next.done === true) {
+        open = false;
+        break;
+      }
+      const raw = next.value;
       usage.calls += 1;
       const parsed = ModelReply.safeParse(raw);
       if (!parsed.success) {
@@ -197,6 +232,9 @@ export async function ask(
         });
       }
       const message = parsed.data;
+      if (deps.spending) {
+        await deps.spending.spend(costUsd(model, message.usage));
+      }
       usage.inputTokens +=
         message.usage.input_tokens +
         (message.usage.cache_creation_input_tokens ?? 0) +
@@ -217,11 +255,8 @@ export async function ask(
       }
       if (usage.calls >= limits.modelCalls) break;
     }
-  } catch (error) {
-    return (
-      interrupted() ??
-      stop({ kind: "model_error", message: describeError(error) })
-    );
+  } finally {
+    if (open) await runner.return?.();
   }
   const cut = interrupted();
   if (cut) return cut;

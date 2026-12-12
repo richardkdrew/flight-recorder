@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Packs the core for the site's Worker (ADR 0012): run on a release's tagged commit, it builds packages/core to
+# JavaScript with tsc and packs it, with its prompts and the licence, as one tarball named after the release:
+#
+#   dist/core/flight-core-<version>.tgz     <version> being the commit's tag v<major>.<minor>.<patch> without its v
+#
+# It refuses, writing nothing, a commit without exactly one such tag, or a working tree with any uncommitted or
+# untracked change, so a tarball is always exactly a release's commit. npm pack writes fixed file times, so the same
+# commit gives the same bytes. make pack-core runs it on the pinned Node; it prints the tarball's path last, as
+# `packed <path>`, on stdout, and everything else on stderr.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+refuse() {
+  echo "pack-core: $1" >&2
+  exit 1
+}
+
+# 1. The commit: clean, and exactly one version tag.
+changes="$(git status --porcelain)"
+if [ -n "$changes" ]; then
+  echo "pack-core: the working tree has uncommitted or untracked changes, so it is not the commit's:" >&2
+  echo "$changes" >&2
+  refuse "commit or remove them, then pack again"
+fi
+
+versions=()
+while IFS= read -r tag; do
+  if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+    versions+=("$tag")
+  fi
+done < <(git tag --points-at HEAD)
+
+case "${#versions[@]}" in
+  1) ;;
+  0) refuse "HEAD has no tag of the form v<major>.<minor>.<patch>, so there is no release version to pack" ;;
+  *) refuse "HEAD has ${#versions[@]} tags of the form v<major>.<minor>.<patch> (${versions[*]}); it needs exactly one" ;;
+esac
+version="${versions[0]#v}"
+
+# 2. The package, built in a temporary folder outside the repository.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+package="$work/package"
+mkdir -p "$package/prompts"
+
+npx --no-install tsc -p packages/core/tsconfig.pack.json --outDir "$package/dist" >&2
+
+# 3. The prompts, one level above dist/ as they are above src/, so the URLs the core builds still resolve.
+cp packages/core/prompts/*.md "$package/prompts/"
+cp LICENSE "$package/LICENSE"
+
+# The workspace's package.json with the tag's version, and no engines or scripts: a Worker has no Node version.
+# The licence is the repository's LICENSE, MIT, which the workspace's package.json does not name.
+node --input-type=module - "$version" packages/core/package.json "$package/package.json" <<'EOF'
+import { readFileSync, writeFileSync } from "node:fs";
+const [version, corePath, outPath] = process.argv.slice(2);
+const core = JSON.parse(readFileSync(corePath, "utf8"));
+const manifest = {
+  name: core.name,
+  version,
+  type: core.type,
+  private: core.private,
+  license: core.license ?? "MIT",
+  dependencies: core.dependencies,
+  exports: {
+    ".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+    "./prompts/*": "./prompts/*",
+  },
+};
+writeFileSync(outPath, `${JSON.stringify(manifest, null, 2)}\n`);
+EOF
+
+# 4. The tarball, with fixed modes as well as npm's fixed times, so another umask cannot change its bytes.
+find "$package" -type d -exec chmod 755 {} +
+find "$package" -type f -exec chmod 644 {} +
+mkdir -p dist/core
+(cd "$package" && npm pack --pack-destination "$root/dist/core" --ignore-scripts --loglevel=error >/dev/null)
+
+tarball="dist/core/flight-core-$version.tgz"
+if [ ! -f "$tarball" ]; then
+  refuse "npm pack did not write $tarball"
+fi
+echo "packed $tarball"

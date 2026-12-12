@@ -12,6 +12,7 @@ import { describeError, ModelReply, replyText } from "./model.ts";
 import { findPrivateDetail, type PrivateDetail } from "./private-detail.ts";
 import { sha256 } from "./prompt.ts";
 import type { Result } from "./result.ts";
+import { costUsd } from "./spending.ts";
 import {
   retroWithData,
   type RetroCause,
@@ -66,6 +67,8 @@ export type ProposalFailure = { readonly record: RetroRecord } & (
   | { readonly kind: "bad_reply" }
   | { readonly kind: "cancelled" }
   | { readonly kind: "model_error"; readonly message: string }
+  /** The spending ledger refused the proposal's request; its record counts no call. */
+  | { readonly kind: "budget_spent" }
 );
 
 export type ProposalResult = Result<ProposalOutcome, ProposalFailure>;
@@ -170,6 +173,7 @@ export async function propose(
   ) {
     return { retro: result, retroFirstAttempt: firstAttempt, proposal: null };
   }
+  deps.onProgress?.({ kind: "retro", result });
   const proposal = await draft(deps, result.value, result.value.causes, sent);
   return { retro: result, retroFirstAttempt: firstAttempt, proposal };
 }
@@ -199,15 +203,12 @@ async function draft(
     }),
   };
 
+  const model = deps.modelId ?? MODEL;
   const started = deps.clock();
   const promptHash = await sha256(deps.proposePrompt);
-  const deadline = AbortSignal.timeout(limits.timeoutSeconds * 1000);
-  const signal = deps.signal
-    ? AbortSignal.any([deadline, deps.signal])
-    : deadline;
   const usage = { calls: 0, inputTokens: 0, outputTokens: 0 };
   const record = (outcome: string): RetroRecord => ({
-    model: MODEL,
+    model,
     promptHash,
     calls: usage.calls,
     inputTokens: usage.inputTokens,
@@ -222,6 +223,15 @@ async function draft(
     ok: false,
     error: { ...error, record: record(error.kind) },
   });
+  // Asked before the request, and never after it.
+  if (deps.spending && !(await deps.spending.allow())) {
+    return stop({ kind: "budget_spent" });
+  }
+  deps.onProgress?.({ kind: "request", purpose: "proposal" });
+  const deadline = AbortSignal.timeout(limits.timeoutSeconds * 1000);
+  const signal = deps.signal
+    ? AbortSignal.any([deadline, deps.signal])
+    : deadline;
   const interrupted = (): ProposalResult | null => {
     if (deps.signal?.aborted) return stop({ kind: "cancelled" });
     if (deadline.aborted)
@@ -233,7 +243,7 @@ async function draft(
   try {
     const replies = deps.model(
       {
-        model: MODEL,
+        model,
         max_tokens: limits.outputTokens,
         system: deps.proposePrompt,
         messages: [
@@ -267,6 +277,10 @@ async function draft(
       interrupted() ??
       stop({ kind: "model_error", message: describeError(error) })
     );
+  }
+  // Outside the try, so the ledger's own errors reject the call rather than read as the model's.
+  if (final && deps.spending) {
+    await deps.spending.spend(costUsd(model, final.usage));
   }
   const cut = interrupted();
   if (cut) return cut;
@@ -321,7 +335,7 @@ async function draft(
         cites,
         ...countOf(cites, sent),
         drafted: {
-          model: MODEL,
+          model,
           promptHash,
           changes: retro.changes.length,
           firstAccepted: first?.accepted.time ?? "",

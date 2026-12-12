@@ -235,14 +235,38 @@ function retroStop(stop: OwnerAnswer["stop"]): RetroStop {
   }
 }
 
-/** A row for every answer of the owner's, a verdict beside a decision included. */
-export const rowsOf = (events: readonly LogEvent[]): RetroRow[] =>
-  ownerAnswers(events).map((a) => ({
-    stop: retroStop(a.stop),
-    answer: answerText(a.event),
-    answerId: a.event.id,
-    waitedMinutes: a.waitedMinutes,
-  }));
+/**
+ * A row for every answer of the owner's, except that a verdict recorded with a decision, beside it and at the same
+ * time, shares the decision's row as `<decision> (<verdict>)`, keeping the decision's stop, id and wait (AC77).
+ */
+export function rowsOf(events: readonly LogEvent[]): RetroRow[] {
+  const rows: RetroRow[] = [];
+  let previous: OwnerAnswer | null = null;
+  for (const a of ownerAnswers(events)) {
+    const last = rows.at(-1);
+    if (
+      last &&
+      previous &&
+      a.besidePrevious &&
+      isDecision(previous.event) &&
+      a.event.ms === previous.event.ms
+    ) {
+      rows[rows.length - 1] = {
+        ...last,
+        answer: `${last.answer} (${answerText(a.event)})`,
+      };
+    } else {
+      rows.push({
+        stop: retroStop(a.stop),
+        answer: answerText(a.event),
+        answerId: a.event.id,
+        waitedMinutes: a.waitedMinutes,
+      });
+    }
+    previous = a;
+  }
+  return rows;
+}
 
 export function countsOf(events: readonly LogEvent[]): RetroCounts {
   const count = (test: (e: LogEvent) => boolean): number =>

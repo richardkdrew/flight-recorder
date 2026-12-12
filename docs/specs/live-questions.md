@@ -33,9 +33,6 @@ criteria:
   - id: AC97
     kind: existing
     text: "`ask()`, `retro()` and `propose()` given no `spending` and no `onProgress`, on the recorded cases in `apps/cli/tests/recordings/`, send the same requests, in the same order, and return the same results as before this change."
-  - id: AC98
-    kind: new
-    text: "`.github/workflows/release.yml` runs on `release` with `types: [published]` only, sets `permissions: contents: read` at its top level, and has exactly one job, with `permissions: contents: write`, whose steps check out `refs/tags/${{ github.event.release.tag_name }}`, set up Node from `.node-version`, and then run exactly `make setup`, `make pack-core` and an upload step, in that order, with every action pinned to a 40-character commit SHA; the upload step alone has `GH_TOKEN`, and its `run:` command, run by bash with `TAG=v9.9.9` and `GITHUB_REPOSITORY=owner/repo` and a `gh` on the PATH that records its arguments, calls `gh` once, with exactly `release upload v9.9.9 dist/core/flight-core-9.9.9.tgz --clobber --repo owner/repo`."
 questions:
   - id: Q1
     question: "Running the agent on the site's Worker needs Cloudflare's Workers Paid plan, 5 US dollars a month: the free plan allows 10 ms of CPU and 50 outside requests per visitor request, and one question can make 10 model calls and around 30 data reads. Do you accept that cost? It is set up before the site's change, not this one."
@@ -56,7 +53,8 @@ questions:
 ## What
 
 Live questions are built as two changes, one in each repository.
-This one, in Flight Recorder, makes the core something the site's Worker can install and run: when orc publishes a release, a workflow in this repository checks out the release's tag, runs `make setup` and `make pack-core`, which packs the core, built to JavaScript with its prompts, as one tarball named after the release, such as `flight-core-0.7.0.tgz`, and attaches it to that GitHub release, with nothing done by hand.
+This one, in Flight Recorder, makes the core something the site's Worker can install and run: `make pack-core`, run on a release's commit, packs the core, built to JavaScript with its prompts, as one tarball named after the release, such as `flight-core-0.7.0.tgz`.
+The tarball is attached to each GitHub release by orc's release, once the factory change that lets a project name a command whose output files go on each release is in; nothing in a release is done by hand, and this change adds no workflow.
 The core also gains the three things the Worker needs and the CLI does not: it runs on whichever model it is given (the site will give `claude-haiku-5-5`), it asks a spending ledger before every model call and tells it what each call cost, and a retro reports each step as it happens, so a visitor can watch it run.
 The second change, in `flight-recorder-site`, installs the tarball from the release and builds the Worker, the page, Turnstile, AI Gateway, the 10-an-hour limit and the 5-dollar day on top of this; it is outlined under Later, and the setup you do by hand is under Owner setup.
 
@@ -80,53 +78,11 @@ A new `scripts/pack-core` (bash, like `scripts/build-dist`) and a `make pack-cor
 This follows `TYPESCRIPT.md`: a package installed elsewhere ships JavaScript built with `tsc`.
 No new dependency: `tsc`, `npm` and `git` are already here.
 
-**Attaching it to the release** (AC98).
-A new `.github/workflows/release.yml`, exactly this, as Prettier formats it (the two actions pinned to the same commits as `ci.yml`):
-
-```yaml
-# Attaches the core's tarball to each release (ADR 0012). orc creates releases with the owner's login, so its
-# published event starts this workflow; a release created with a workflow's GITHUB_TOKEN would not.
-name: release
-
-on:
-  release:
-    types: [published]
-
-permissions:
-  contents: read
-
-jobs:
-  attach-core:
-    name: attach the core
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ github.event.release.tag_name }}
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - run: make setup
-      - run: make pack-core
-      - run: gh release upload "$TAG" "dist/core/flight-core-${TAG#v}.tgz" --clobber --repo "$GITHUB_REPOSITORY"
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-```
-
-- Checking out the tag fetches that one tag, so `make pack-core` finds exactly one release tag on `HEAD`, and `node_modules/` from `make setup` is ignored, so the tree is clean; a release whose tag is not `v<major>.<minor>.<patch>` fails the job, with `make pack-core`'s reason in its log, and attaches nothing.
-- The tag reaches the shell only through `env`, never written into the script, so a tag's text cannot run as a command.
-- `--clobber` makes a re-run of the job harmless: it attaches the same bytes again.
-- The write token is given only to this job, and `GH_TOKEN` only to its last step; `make setup` installs with `--ignore-scripts` and the packed `package.json` has no scripts, so no package's code runs beside the token.
-- The job's name is not one of the checks orc reads (`checks = "ci"`), and it never runs on a pull request, so it changes no change's checks; AC29, which reads only `ci.yml`, is unchanged.
-
-This follows `DEPLOY.md` section 3 (a release attaches its artefact to the tag's GitHub release) and `GITHUB.md` section 7 (actions pinned, least privilege, the token only where it is needed).
-It departs from `GITHUB.md` section 6, which says to wait for release automation, on the owner's direction that nothing in a release is done by hand.
+**Attaching it to the release.**
+orc's release attaches it, through the factory change that lets a project name a command whose output files go on each GitHub release; this project's command is `make pack-core`, and its output file is the one path on its `packed` line.
+Until that factory change is in, a release has no tarball, and the site's change waits for the first release made after both.
+This change adds no workflow and changes no CI configuration.
+This follows `DEPLOY.md` section 3 (a release attaches its artefact to the tag's GitHub release) and `GITHUB.md` section 6 (no release automation built in the project), with the release automation in the factory, where every project shares it.
 
 **The model** (AC88, AC89).
 `AskDeps` and `RetroDeps` (and so `ProposeDeps`) gain `modelId?: string`, used in every request and record in place of `MODEL`; `MODEL` stays `claude-sonnet-5-5`, named once, as the default (ADR 0003). The CLI passes none.
@@ -160,7 +116,7 @@ A question gets no progress in this change.
 `index.ts` exports `costUsd`, `PRICES` and the types `Spending` and `RetroProgress`.
 `docs/ARCHITECTURE.md` and ADR 0012 are updated with this draft.
 
-**Files the build changes that orc watches:** `packages/core/tsconfig.pack.json` and `.github/workflows/release.yml`; no dependency manifest or lock file, no change to `.github/workflows/ci.yml`, and no earlier acceptance file.
+**Files the build changes that orc watches:** `packages/core/tsconfig.pack.json`; no dependency manifest or lock file, no CI or deploy configuration, and no earlier acceptance file.
 
 **Test seams:**
 
@@ -169,12 +125,11 @@ A question gets no progress in this change.
 - `runCli([...], deps)` from `apps/cli/src/cli.ts` for AC89, with the replay `fetch`.
 - `make pack-core` run as a process in a temporary git repository the test makes: a copy of the repository's files without `.git`, `node_modules` or `dist`, committed and tagged by the test (such as `v9.9.9`, and a second tag or an edit for AC96), with a link to the repository's `node_modules` listed in that repository's `.git/info/exclude`, since `.gitignore`'s `node_modules/` does not match a link; its stdout, stderr and exit code are read, and the tarball listed and extracted with `tar`.
   AC95 extracts it into another temporary folder with a link to the repository's `node_modules/zod` and imports it from a child `node`.
-- AC98 reads `.github/workflows/release.yml` as text, in the shape above, as AC29 reads `ci.yml` (copying its small YAML reader rather than changing AC29's file); it takes the upload step's `run:` and runs it with `bash -c` in a temporary folder, with `TAG`, `GITHUB_REPOSITORY` and `GH_TOKEN` set and a fake `gh` first on the PATH that writes its arguments to a file.
 - AC97 runs each recorded case of `apps/cli/tests/recordings/` through the core with none of the new deps, and compares its requests and results with those the existing tests expect.
 
 ## Owner setup
 
-Nothing for this change, before or after it merges, and nothing after a release: `orc release` publishes the release and the release workflow attaches the tarball, a few minutes later, at `https://github.com/richardkdrew/flight-recorder/releases/download/v<version>/flight-core-<version>.tgz`.
+Nothing for this change, before or after it merges, and nothing in any release: the tarball is attached by orc's release once the factory change is in, at `https://github.com/richardkdrew/flight-recorder/releases/download/v<version>/flight-core-<version>.tgz`.
 Q1 and Q2 are answered, and Q3 only sets the amount in step 4; the steps below are for the site's change, before its first preview.
 
 **Cloudflare** (dashboard at https://dash.cloudflare.com, the account the site deploys to)
@@ -204,27 +159,24 @@ The Cloudflare API token from `scripts/bootstrap-cloudflare` needs nothing new i
 ## Out of scope
 
 - Anything in `flight-recorder-site`: the Worker, the page, Turnstile, AI Gateway, the rate limit, the ledger, the daily cap and the concept page, which are the next change.
+- Attaching the tarball to a release, which orc's release does through its factory change; any workflow, and any change to `.github/workflows/ci.yml`.
+- A registry.
 - Progress for a question's tool calls, and streaming the model's text.
 - Cost on the CLI's record lines, and a spending cap for the CLI.
 - Prices for any model but `claude-haiku-5-5`.
-- A registry, any change to `.github/workflows/ci.yml`, and packing the core anywhere but on a published release.
 - Any change to the prompts, the tools, the citation check or the prepared file.
 
 ## Assumptions
 
 - orc's release tags have the form `v<major>.<minor>.<patch>`, as `v0.1.0` to `v0.6.0` in this repository do.
-- `orc release` creates the GitHub release with the owner's login (the owner's word), so GitHub sends `release: published` to the workflow; a release created as a draft starts it when it is published. The first release after this change merges is the first to get a tarball; earlier releases have no `make pack-core` and get none.
-- The repository does not have GitHub's immutable releases turned on (off by default); with it on, no asset can be attached after a release is published, and the workflow's upload would fail.
-- `gh` is installed on GitHub's `ubuntu-24.04` runners, as their published image lists, so the workflow needs no action to install it.
-- `actions/checkout` given a tag's ref fetches that tag, so `git tag --points-at HEAD` sees it at the default depth of 1; if it does not, the builder adds `fetch-tags: true` rather than changing `make pack-core`.
-- The workflow is release automation, but it builds no changelog and bumps no version, so nothing consumes commit types and `GITHUB.md` section 3's Conventional Commits are not adopted.
-- A failed run leaves the release without its tarball until the job is re-run from the run's page on GitHub; that is a recovery, not a release step, and `--clobber` makes it safe.
+- orc's factory change runs the project's command in a clean checkout of the release's tagged commit, after the tag exists, as `make pack-core` needs; if it names the command or its output files in `orc-project.toml`, or needs the paths printed in another form, the line that names it is a small change here once that factory change defines the form, since its key cannot be named before it exists.
+- The first release made after both this change and the factory change is the first with a tarball; earlier releases have none and are not packed again.
 - The repository is public, so the site's CI and the Worker's build can download a release's tarball without a token; the site already links its pull requests.
 - A reply served from AI Gateway's cache is still counted at full price, since the core sees no headers; the cap errs on the side of spending less, and the ledger's figures are what the replies would have cost uncached (see Later).
 - A request that fails or is aborted has no usage in its reply, so nothing is spent for it; the SDK's two retries of a failed request are inside one `next()`, so they are not asked about separately.
 - npm pack writes the same bytes for the same files; if it does not, the builder makes the tarball reproducible some other way, since a tarball packed again must match the lockfile's integrity.
 - The tarball keeps `private: true`, so it can never be published to a registry by mistake, and drops `engines`, since a Worker has no Node version; the site's Node is 22 or 24.
-- No earlier criterion is replaced: the CLI passes none of the new deps, and AC89 and AC97 guard that.
+- No earlier criterion is replaced: the CLI passes none of the new deps, and AC89 and AC97 guard that. The release workflow and its criterion from the previous draft are removed on the owner's correction, and AC98 is no longer used.
 - The daily cap is 5 US dollars, as the request says; the earlier draft's 1 dollar was a mistake, corrected here and in `docs/ARCHITECTURE.md`. No criterion of this change names the amount, since the cap is the site's; Q1 and Q2 keep the wording they were answered in.
 - Dashboard labels in Owner setup are from Cloudflare's and Anthropic's documentation as I know it, not checked against the live dashboards; in particular, that a Turnstile hostname covers its subdomains, and that Workers previews use the same Worker's secrets.
 - The Workers Rate Limiting binding only counts over 10 or 60 seconds, so the site's 10-an-hour limit needs its own counter (in Later).

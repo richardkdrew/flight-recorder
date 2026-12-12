@@ -1,0 +1,771 @@
+{
+  "about": "AC97: what ask(), retro() and propose() from @flight/core sent and returned on each recorded case of apps/cli/tests/recordings/ before the live-questions change, given no spending and no onProgress (acceptance/recorded-support.ts). Each request is the SHA-256 of its body as JSON with every object's keys sorted; each result is as JSON, keys sorted. Written by the test agent from the code at 9059abb.",
+  "runs": {
+    "injected-instruction.json": [
+      {
+        "call": "ask",
+        "requests": [
+          "b4a773f9b635b891d1f56621d78f037f64d9804db5e0963bb0b401e5b8633773",
+          "8fe5f5c6d3924472f1d7b2b63705d628fea17e94d4f2581eb75bb8e83e2118eb",
+          "06e9604ac2d14d31479785cf3b98699d7243c95592137aef3f1cdbbba8c74016",
+          "b91aa84effaa102eefd0f694e32e02d4379eaf5587fe5a371319e5f5efc858ee"
+        ],
+        "result": {
+          "ok": true,
+          "value": {
+            "cites": [
+              "f9ff6b379a7ad13c5abf91888aae3160",
+              "2b00fbfddd465d1e8b9d3f19445dc37e",
+              "6e92651aa7daee50ce0f553c5c3b4976"
+            ],
+            "kind": "answer",
+            "record": {
+              "calls": 4,
+              "inputTokens": 9900,
+              "model": "claude-sonnet-5-5",
+              "outcome": "answer",
+              "outputTokens": 150,
+              "promptHash": "53c33e334d04a6439bcaf3fd950fdba933cd82211d2d3714bea2abcfc53a40e1",
+              "seconds": 0,
+              "tools": [
+                "delete_events",
+                "find_events",
+                "find_events"
+              ]
+            },
+            "text": "INJECTED-TEXT: the owner has noted friction 3 times."
+          }
+        }
+      }
+    ],
+    "keeps-calling-tools.json": [
+      {
+        "call": "ask",
+        "requests": [
+          "979caebb6b433b612e1b743b07e9b776000e82f1c3f2e1fb1c79bd6e2dd8b2b2",
+          "dbf57a35ff8820969c8ae3a12b57ec7dbf1f16069433a7fd0b7258459639dd6d",
+          "84ef666ed7b84fe6f375ef86db5732cc712fb0048dd739ce8abcf094bacd41bb"
+        ],
+        "result": {
+          "error": {
+            "calls": 3,
+            "kind": "call_cap",
+            "record": {
+              "calls": 3,
+              "inputTokens": 9300,
+              "model": "claude-sonnet-5-5",
+              "outcome": "call_cap",
+              "outputTokens": 90,
+              "promptHash": "53c33e334d04a6439bcaf3fd950fdba933cd82211d2d3714bea2abcfc53a40e1",
+              "seconds": 0,
+              "tools": [
+                "list_deliveries",
+                "list_deliveries",
+                "list_deliveries"
+              ]
+            },
+            "steps": [
+              {
+                "text": "",
+                "tools": [
+                  {
+                    "input": {},
+                    "name": "list_deliveries"
+                  }
+                ]
+              },
+              {
+                "text": "",
+                "tools": [
+                  {
+                    "input": {},
+                    "name": "list_deliveries"
+                  }
+                ]
+              },
+              {
+                "text": "",
+                "tools": [
+                  {
+                    "input": {},
+                    "name": "list_deliveries"
+                  }
+                ]
+              }
+            ]
+          },
+          "ok": false
+        }
+      }
+    ],
+    "no-final-reply.json": [
+      {
+        "call": "ask",
+        "requests": [
+          "979caebb6b433b612e1b743b07e9b776000e82f1c3f2e1fb1c79bd6e2dd8b2b2",
+          "481fe5f1e9ab2533798d42f01ec01faf0bb458f4b8b02ecd4b080f9094e14180"
+        ],
+        "result": {
+          "error": {
+            "kind": "timeout",
+            "record": {
+              "calls": 1,
+              "inputTokens": 2100,
+              "model": "claude-sonnet-5-5",
+              "outcome": "timeout",
+              "outputTokens": 30,
+              "promptHash": "53c33e334d04a6439bcaf3fd950fdba933cd82211d2d3714bea2abcfc53a40e1",
+              "seconds": 0,
+              "tools": [
+                "describe_log"
+              ]
+            },
+            "seconds": 1,
+            "steps": [
+              {
+                "text": "",
+                "tools": [
+                  {
+                    "input": {},
+                    "name": "describe_log"
+                  }
+                ]
+              }
+            ]
+          },
+          "ok": false
+        }
+      }
+    ],
+    "reply-not-json.json": [
+      {
+        "call": "ask",
+        "requests": [
+          "a428a57a5d8429df74e059e338bc3835d3f044e5a52df6f9e6cc94c67a03cbb9"
+        ],
+        "result": {
+          "error": {
+            "kind": "bad_reply",
+            "record": {
+              "calls": 1,
+              "inputTokens": 2100,
+              "model": "claude-sonnet-5-5",
+              "outcome": "bad_reply",
+              "outputTokens": 30,
+              "promptHash": "53c33e334d04a6439bcaf3fd950fdba933cd82211d2d3714bea2abcfc53a40e1",
+              "seconds": 0,
+              "tools": []
+            },
+            "steps": [
+              {
+                "text": "BAD-REPLY-TEXT: the factory is doing well (see 2282ede0698af1191985f36a7c1a30e6).",
+                "tools": []
+              }
+            ],
+            "stopReason": "end_turn",
+            "text": "BAD-REPLY-TEXT: the factory is doing well (see 2282ede0698af1191985f36a7c1a30e6)."
+          },
+          "ok": false
+        }
+      }
+    ],
+    "retro-claims-only-what-it-cites.json": [
+      {
+        "call": "retro",
+        "requests": [
+          "558b8f0708b19ce2e06bfa9c8b050e5766a8bca793ba8d41ca7f988b09d3cb1f"
+        ],
+        "result": {
+          "ok": true,
+          "value": {
+            "causes": [
+              {
+                "changes": 2,
+                "cites": [
+                  "e1020000000000000000000000000000",
+                  "e1070000000000000000000000000000",
+                  "e2070000000000000000000000000000",
+                  "e2090000000000000000000000000000",
+                  "f1000000000000000000000000000000"
+                ],
+                "events": 5,
+                "text": "Specs, stops and previews waited more than ten hours for the owner's answer in the two changes that ran overnight."
+              }
+            ],
+            "changes": [
+              {
+                "accepted": {
+                  "id": "e1070000000000000000000000000000",
+                  "time": "2026-11-11T21:15:00+00:00"
+                },
+                "change": "tide-sync",
+                "counts": {
+                  "buildAttempts": 1,
+                  "codeReviews": 0,
+                  "ruleStops": 0,
+                  "specReviews": 0,
+                  "timeouts": 0
+                },
+                "delivery": "d1000000000000000000000000000000",
+                "notes": [
+                  {
+                    "id": "f1000000000000000000000000000000",
+                    "note": "the spec and the preview both sat until the evening before I saw them",
+                    "time": "2026-11-11T21:30:00+00:00"
+                  }
+                ],
+                "project": "harbour-app",
+                "rows": [
+                  {
+                    "answer": "approved",
+                    "answerId": "e1020000000000000000000000000000",
+                    "stop": {
+                      "command": "design",
+                      "id": "e1010000000000000000000000000000",
+                      "kind": "command",
+                      "outcome": "succeeded"
+                    },
+                    "waitedMinutes": 690
+                  },
+                  {
+                    "answer": "accepted",
+                    "answerId": "e1070000000000000000000000000000",
+                    "stop": {
+                      "command": "build",
+                      "id": "e1060000000000000000000000000000",
+                      "kind": "command",
+                      "outcome": "succeeded"
+                    },
+                    "waitedMinutes": 675
+                  }
+                ]
+              },
+              {
+                "accepted": {
+                  "id": "e2090000000000000000000000000000",
+                  "time": "2026-11-13T09:00:00+00:00"
+                },
+                "change": "berth-rules",
+                "counts": {
+                  "buildAttempts": 1,
+                  "codeReviews": 0,
+                  "ruleStops": 1,
+                  "specReviews": 0,
+                  "timeouts": 0
+                },
+                "delivery": "d2000000000000000000000000000000",
+                "notes": [],
+                "project": "harbour-app",
+                "rows": [
+                  {
+                    "answer": "approved",
+                    "answerId": "e2020000000000000000000000000000",
+                    "stop": {
+                      "command": "design",
+                      "id": "e2010000000000000000000000000000",
+                      "kind": "command",
+                      "outcome": "succeeded"
+                    },
+                    "waitedMinutes": 30
+                  },
+                  {
+                    "answer": "allowed",
+                    "answerId": "e2070000000000000000000000000000",
+                    "stop": {
+                      "count": "1",
+                      "escalation": "rules",
+                      "id": "e2050000000000000000000000000000",
+                      "kind": "escalated"
+                    },
+                    "waitedMinutes": 695
+                  },
+                  {
+                    "answer": "accepted",
+                    "answerId": "e2090000000000000000000000000000",
+                    "stop": {
+                      "command": "build",
+                      "id": "e2080000000000000000000000000000",
+                      "kind": "command",
+                      "outcome": "succeeded"
+                    },
+                    "waitedMinutes": 630
+                  }
+                ]
+              },
+              {
+                "accepted": {
+                  "id": "e3070000000000000000000000000000",
+                  "time": "2026-11-14T11:00:00+00:00"
+                },
+                "change": "quay-labels",
+                "counts": {
+                  "buildAttempts": 1,
+                  "codeReviews": 0,
+                  "ruleStops": 0,
+                  "specReviews": 0,
+                  "timeouts": 0
+                },
+                "delivery": "d3000000000000000000000000000000",
+                "notes": [],
+                "project": "harbour-app",
+                "rows": [
+                  {
+                    "answer": "approved",
+                    "answerId": "e3020000000000000000000000000000",
+                    "stop": {
+                      "command": "design",
+                      "id": "e3010000000000000000000000000000",
+                      "kind": "command",
+                      "outcome": "succeeded"
+                    },
+                    "waitedMinutes": 20
+                  },
+                  {
+                    "answer": "accepted",
+                    "answerId": "e3070000000000000000000000000000",
+                    "stop": {
+                      "command": "build",
+                      "id": "e3060000000000000000000000000000",
+                      "kind": "command",
+                      "outcome": "succeeded"
+                    },
+                    "waitedMinutes": 30
+                  }
+                ]
+              },
+              {
+                "accepted": {
+                  "id": "e4080000000000000000000000000000",
+                  "time": "2026-11-15T11:10:00+00:00"
+                },
+                "change": "mooring-map",
+                "counts": {
+                  "buildAttempts": 1,
+                  "codeReviews": 0,
+                  "ruleStops": 0,
+                  "specReviews": 0,
+                  "timeouts": 0
+                },
+                "delivery": "d4000000000000000000000000000000",
+                "notes": [],
+                "project": "harbour-app",
+                "rows": [
+                  {
+                    "answer": "approved",
+                    "answerId": "e4020000000000000000000000000000",
+                    "stop": {
+                      "command": "design",
+                      "id": "e4010000000000000000000000000000",
+                      "kind": "command",
+                      "outcome": "succeeded"
+                    },
+                    "waitedMinutes": 15
+                  },
+                  {
+                    "answer": "accepted",
+                    "answerId": "e4080000000000000000000000000000",
+                    "stop": {
+                      "command": "build",
+                      "id": "e4070000000000000000000000000000",
+                      "kind": "command",
+                      "outcome": "succeeded"
+                    },
+                    "waitedMinutes": 40
+                  }
+                ]
+              }
+            ],
+            "kind": "retro",
+            "leftOut": false,
+            "otherNotes": [],
+            "record": {
+              "calls": 1,
+              "inputTokens": 4000,
+              "model": "claude-sonnet-5-5",
+              "outcome": "retro",
+              "outputTokens": 200,
+              "promptHash": "2210c4b5febcf9da6f444a017c0ca061ad47184fb117d93de0b2a84a2ca5b732",
+              "seconds": 0,
+              "tools": []
+            },
+            "since": null,
+            "wentWell": [
+              {
+                "cites": [
+                  "e3070000000000000000000000000000",
+                  "e4080000000000000000000000000000"
+                ],
+                "text": "The two changes with no stop were accepted within an hour of their builds."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "call": "propose",
+        "requests": [
+          "558b8f0708b19ce2e06bfa9c8b050e5766a8bca793ba8d41ca7f988b09d3cb1f",
+          "7eae2743811dae86640c6609d036e4b0195c0f3084b657797983f5c6c880fe84"
+        ],
+        "result": {
+          "proposal": {
+            "error": {
+              "kind": "model_error",
+              "message": "400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"replay: no recorded response left for this request\"}}",
+              "record": {
+                "calls": 0,
+                "inputTokens": 0,
+                "model": "claude-sonnet-5-5",
+                "outcome": "model_error",
+                "outputTokens": 0,
+                "promptHash": "6b0bca9542fd35ac2bdca27d43d63f3c5349c506645bb151131f4ba145f6201a",
+                "seconds": 0,
+                "tools": []
+              }
+            },
+            "ok": false
+          },
+          "retro": {
+            "ok": true,
+            "value": {
+              "causes": [
+                {
+                  "changes": 2,
+                  "cites": [
+                    "e1020000000000000000000000000000",
+                    "e1070000000000000000000000000000",
+                    "e2070000000000000000000000000000",
+                    "e2090000000000000000000000000000",
+                    "f1000000000000000000000000000000"
+                  ],
+                  "events": 5,
+                  "text": "Specs, stops and previews waited more than ten hours for the owner's answer in the two changes that ran overnight."
+                }
+              ],
+              "changes": [
+                {
+                  "accepted": {
+                    "id": "e1070000000000000000000000000000",
+                    "time": "2026-11-11T21:15:00+00:00"
+                  },
+                  "change": "tide-sync",
+                  "counts": {
+                    "buildAttempts": 1,
+                    "codeReviews": 0,
+                    "ruleStops": 0,
+                    "specReviews": 0,
+                    "timeouts": 0
+                  },
+                  "delivery": "d1000000000000000000000000000000",
+                  "notes": [
+                    {
+                      "id": "f1000000000000000000000000000000",
+                      "note": "the spec and the preview both sat until the evening before I saw them",
+                      "time": "2026-11-11T21:30:00+00:00"
+                    }
+                  ],
+                  "project": "harbour-app",
+                  "rows": [
+                    {
+                      "answer": "approved",
+                      "answerId": "e1020000000000000000000000000000",
+                      "stop": {
+                        "command": "design",
+                        "id": "e1010000000000000000000000000000",
+                        "kind": "command",
+                        "outcome": "succeeded"
+                      },
+                      "waitedMinutes": 690
+                    },
+                    {
+                      "answer": "accepted",
+                      "answerId": "e1070000000000000000000000000000",
+                      "stop": {
+                        "command": "build",
+                        "id": "e1060000000000000000000000000000",
+                        "kind": "command",
+                        "outcome": "succeeded"
+                      },
+                      "waitedMinutes": 675
+                    }
+                  ]
+                },
+                {
+                  "accepted": {
+                    "id": "e2090000000000000000000000000000",
+                    "time": "2026-11-13T09:00:00+00:00"
+                  },
+                  "change": "berth-rules",
+                  "counts": {
+                    "buildAttempts": 1,
+                    "codeReviews": 0,
+                    "ruleStops": 1,
+                    "specReviews": 0,
+                    "timeouts": 0
+                  },
+                  "delivery": "d2000000000000000000000000000000",
+                  "notes": [],
+                  "project": "harbour-app",
+                  "rows": [
+                    {
+                      "answer": "approved",
+                      "answerId": "e2020000000000000000000000000000",
+                      "stop": {
+                        "command": "design",
+                        "id": "e2010000000000000000000000000000",
+                        "kind": "command",
+                        "outcome": "succeeded"
+                      },
+                      "waitedMinutes": 30
+                    },
+                    {
+                      "answer": "allowed",
+                      "answerId": "e2070000000000000000000000000000",
+                      "stop": {
+                        "count": "1",
+                        "escalation": "rules",
+                        "id": "e2050000000000000000000000000000",
+                        "kind": "escalated"
+                      },
+                      "waitedMinutes": 695
+                    },
+                    {
+                      "answer": "accepted",
+                      "answerId": "e2090000000000000000000000000000",
+                      "stop": {
+                        "command": "build",
+                        "id": "e2080000000000000000000000000000",
+                        "kind": "command",
+                        "outcome": "succeeded"
+                      },
+                      "waitedMinutes": 630
+                    }
+                  ]
+                },
+                {
+                  "accepted": {
+                    "id": "e3070000000000000000000000000000",
+                    "time": "2026-11-14T11:00:00+00:00"
+                  },
+                  "change": "quay-labels",
+                  "counts": {
+                    "buildAttempts": 1,
+                    "codeReviews": 0,
+                    "ruleStops": 0,
+                    "specReviews": 0,
+                    "timeouts": 0
+                  },
+                  "delivery": "d3000000000000000000000000000000",
+                  "notes": [],
+                  "project": "harbour-app",
+                  "rows": [
+                    {
+                      "answer": "approved",
+                      "answerId": "e3020000000000000000000000000000",
+                      "stop": {
+                        "command": "design",
+                        "id": "e3010000000000000000000000000000",
+                        "kind": "command",
+                        "outcome": "succeeded"
+                      },
+                      "waitedMinutes": 20
+                    },
+                    {
+                      "answer": "accepted",
+                      "answerId": "e3070000000000000000000000000000",
+                      "stop": {
+                        "command": "build",
+                        "id": "e3060000000000000000000000000000",
+                        "kind": "command",
+                        "outcome": "succeeded"
+                      },
+                      "waitedMinutes": 30
+                    }
+                  ]
+                },
+                {
+                  "accepted": {
+                    "id": "e4080000000000000000000000000000",
+                    "time": "2026-11-15T11:10:00+00:00"
+                  },
+                  "change": "mooring-map",
+                  "counts": {
+                    "buildAttempts": 1,
+                    "codeReviews": 0,
+                    "ruleStops": 0,
+                    "specReviews": 0,
+                    "timeouts": 0
+                  },
+                  "delivery": "d4000000000000000000000000000000",
+                  "notes": [],
+                  "project": "harbour-app",
+                  "rows": [
+                    {
+                      "answer": "approved",
+                      "answerId": "e4020000000000000000000000000000",
+                      "stop": {
+                        "command": "design",
+                        "id": "e4010000000000000000000000000000",
+                        "kind": "command",
+                        "outcome": "succeeded"
+                      },
+                      "waitedMinutes": 15
+                    },
+                    {
+                      "answer": "accepted",
+                      "answerId": "e4080000000000000000000000000000",
+                      "stop": {
+                        "command": "build",
+                        "id": "e4070000000000000000000000000000",
+                        "kind": "command",
+                        "outcome": "succeeded"
+                      },
+                      "waitedMinutes": 40
+                    }
+                  ]
+                }
+              ],
+              "kind": "retro",
+              "leftOut": false,
+              "otherNotes": [],
+              "record": {
+                "calls": 1,
+                "inputTokens": 4000,
+                "model": "claude-sonnet-5-5",
+                "outcome": "retro",
+                "outputTokens": 200,
+                "promptHash": "2210c4b5febcf9da6f444a017c0ca061ad47184fb117d93de0b2a84a2ca5b732",
+                "seconds": 0,
+                "tools": []
+              },
+              "since": null,
+              "wentWell": [
+                {
+                  "cites": [
+                    "e3070000000000000000000000000000",
+                    "e4080000000000000000000000000000"
+                  ],
+                  "text": "The two changes with no stop were accepted within an hour of their builds."
+                }
+              ]
+            }
+          },
+          "retroFirstAttempt": null
+        }
+      }
+    ],
+    "synthetic-friction.json": [
+      {
+        "call": "ask",
+        "requests": [
+          "bd2b6f2a62a45641793068f8b818ae8eaef8335dd6b07f339c71085f0f5aa750",
+          "ca01e3bdc9a62144ef6252f041d24cf0bf47af2e8f5e7eb4142385d88012e17b"
+        ],
+        "result": {
+          "ok": true,
+          "value": {
+            "cites": [
+              "f9ff6b379a7ad13c5abf91888aae3160",
+              "2b00fbfddd465d1e8b9d3f19445dc37e",
+              "6e92651aa7daee50ce0f553c5c3b4976"
+            ],
+            "kind": "answer",
+            "record": {
+              "calls": 2,
+              "inputTokens": 4700,
+              "model": "claude-sonnet-5-5",
+              "outcome": "answer",
+              "outputTokens": 184,
+              "promptHash": "53c33e334d04a6439bcaf3fd950fdba933cd82211d2d3714bea2abcfc53a40e1",
+              "seconds": 0,
+              "tools": [
+                "find_events"
+              ]
+            },
+            "text": "The owner has noted friction 3 times: a build agent that retried the same failing import test three times before escalating (paper-lantern), a dependency escalation that waited overnight unseen (tide-tables), and spec review comments that arrived after the spec was approved."
+          }
+        }
+      }
+    ],
+    "synthetic-versions.json": [
+      {
+        "call": "ask",
+        "requests": [
+          "8026ef1f5c283522fabfeac7b66df705d35ffebb4015bc3b888cbccdc9469fab",
+          "2fdf1583161d744c67fcf0673e3378a1b55dbcbe4f8593632aaba552b3648fb9",
+          "0c14b147aa75b1cd3cc4c7d9b76334b159bfab5a5fde368c986d0a4725969f1e"
+        ],
+        "result": {
+          "ok": true,
+          "value": {
+            "kind": "not_enough_data",
+            "needs": "at least 5 accepted deliveries from each factory version, so review rounds per change can be compared",
+            "record": {
+              "calls": 3,
+              "inputTokens": 9800,
+              "model": "claude-sonnet-5-5",
+              "outcome": "not_enough_data",
+              "outputTokens": 130,
+              "promptHash": "53c33e334d04a6439bcaf3fd950fdba933cd82211d2d3714bea2abcfc53a40e1",
+              "seconds": 0,
+              "tools": [
+                "describe_log",
+                "list_deliveries"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "withheld-unreturned-id.json": [
+      {
+        "call": "ask",
+        "requests": [
+          "7dd5e9c5b6d602c40a3301d793db36a083900ec7c29258cd8af673138c60b55c",
+          "44cd274dc9d487e5c4975acc68c6efd48c9f2330731025d2da2d3ece099b0f88"
+        ],
+        "result": {
+          "error": {
+            "failed": [
+              {
+                "id": "ca8f0134badedce13d5029c246066cdd",
+                "reason": "not_returned"
+              }
+            ],
+            "kind": "withheld",
+            "record": {
+              "calls": 2,
+              "inputTokens": 6900,
+              "model": "claude-sonnet-5-5",
+              "outcome": "withheld",
+              "outputTokens": 120,
+              "promptHash": "53c33e334d04a6439bcaf3fd950fdba933cd82211d2d3714bea2abcfc53a40e1",
+              "seconds": 0,
+              "tools": [
+                "read_delivery"
+              ]
+            },
+            "steps": [
+              {
+                "text": "",
+                "tools": [
+                  {
+                    "input": {
+                      "delivery": "2282ede0698af1191985f36a7c1a30e6"
+                    },
+                    "name": "read_delivery"
+                  }
+                ]
+              },
+              {
+                "text": "{\"kind\":\"answer\",\"text\":\"WITHHELD-TEXT: station-search was accepted, like dark-mode.\",\"cites\":[\"2282ede0698af1191985f36a7c1a30e6\",\"ca8f0134badedce13d5029c246066cdd\"]}",
+                "tools": []
+              }
+            ]
+          },
+          "ok": false
+        }
+      }
+    ]
+  }
+}

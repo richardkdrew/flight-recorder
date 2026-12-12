@@ -1,12 +1,13 @@
 // AC87: each of the eight timing tests checks its run's time only through assertTook, with the bounds it had
-// before, and none reads a run's `seconds` itself. The files are read as they are now, as text.
+// before, and none reads a run's `seconds` itself. The files are read as they are now, as text, and each call's
+// bounds are put to assertTook to show they hold a run that was not paused as the old comparison did.
 
 import { test } from "node:test";
-import assert from "node:assert/strict";
+import assert, { AssertionError } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { ROOT } from "./support.ts";
+import { assertTook, ROOT } from "./support.ts";
 
 type Bounds = { atLeast?: number; under: number };
 
@@ -69,11 +70,28 @@ function assertNoSeconds(file: string, text: string): void {
   assert.deepEqual(reads, [], `${file} reads a run's seconds itself`);
 }
 
+/** A run that was never paused: its clock time and its awake time are the same. */
+function ran(seconds: number): { seconds: number; awakeSeconds: number } {
+  return { seconds, awakeSeconds: seconds };
+}
+
+/** That the check with `bounds` still holds a run that was not paused to the bounds as before: seconds >= atLeast, seconds < under. */
+function assertBoundsHoldAsBefore(file: string, bounds: Bounds): void {
+  const inside = bounds.atLeast === undefined ? bounds.under - 0.1 : bounds.atLeast;
+  assert.doesNotThrow(() => assertTook(ran(inside), bounds), `${file}: a run of ${inside} seconds should pass ${JSON.stringify(bounds)}`);
+  assert.throws(() => assertTook(ran(bounds.under), bounds), AssertionError, `${file}: a run of ${bounds.under} seconds should fail ${JSON.stringify(bounds)}`);
+  if (bounds.atLeast !== undefined) {
+    const early = bounds.atLeast - 0.1;
+    assert.throws(() => assertTook(ran(early), bounds), AssertionError, `${file}: a run of ${early} seconds should fail ${JSON.stringify(bounds)}`);
+  }
+}
+
 function assertOneCall(file: string, block: string, bounds: Bounds): void {
   const calls = assertTookCalls(block);
   assert.equal(calls.length, 1, `${file}: the test should call assertTook once, with ${JSON.stringify(bounds)}\n${block}`);
   assert.equal(calls[0]!.target, "run", `${file}: assertTook should check the run: ${calls[0]!.text}`);
   assert.deepEqual(calls[0]!.bounds, bounds, `${file}: ${calls[0]!.text} should have the bounds ${JSON.stringify(bounds)}`);
+  assertBoundsHoldAsBefore(file, bounds);
 }
 
 for (const [file, bounds] of ONE_TEST) {

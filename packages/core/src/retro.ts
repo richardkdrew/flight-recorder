@@ -38,12 +38,22 @@ import { removePrivateDetail } from "./private-detail.ts";
 import { sha256 } from "./prompt.ts";
 import { ANSWER_TOOL } from "./reply.ts";
 import type { Result } from "./result.ts";
+import { assertPriced, costUsd, type Spending } from "./spending.ts";
 import type { ToolEvent } from "./tools.ts";
 
 export interface RetroDeps {
   readonly log: LogReader;
   /** The tool runner of the model provider; a retro offers only its `answer` tool, never runs it, and makes one call (two when the first reply fails). */
   readonly model: ModelRunner;
+  /** The model every request names, and every record; MODEL when absent (ADR 0012). */
+  readonly modelId?: string | undefined;
+  /**
+   * The runtime's spending ledger, asked before each request and told each reply's cost; absent, nothing is
+   * capped. With it, a model the core does not price is refused before any request.
+   */
+  readonly spending?: Spending | undefined;
+  /** Told each step as it happens, so a visitor can watch the retro run; a question reports none. */
+  readonly onProgress?: ((step: RetroProgress) => void) | undefined;
   /** The text of prompts/retro.md, which the entry point reads. */
   readonly prompt: string;
   /** Milliseconds from any fixed point; only differences are used. */
@@ -145,9 +155,23 @@ export type RetroFailure = RetroFacts & {
     | { readonly kind: "cancelled" }
     | { readonly kind: "model_error"; readonly message: string }
     | { readonly kind: "data_too_large"; readonly bytes: number }
+    /** The spending ledger refused the request; its record is null, since no call was made. */
+    | { readonly kind: "budget_spent" }
   );
 
 export type RetroResult = Result<RetroOutcome, RetroFailure>;
+
+/**
+ * A step of a retro, as it happens: the code's change sections, before any request; each request, just before it is
+ * sent; and in `propose()`, the checked retro, just before the proposal's request.
+ */
+export type RetroProgress =
+  | { readonly kind: "facts"; readonly facts: RetroFacts }
+  | {
+      readonly kind: "request";
+      readonly purpose: "retro" | "retro_retry" | "proposal";
+    }
+  | { readonly kind: "retro"; readonly result: RetroResult };
 
 /** True when `text` is a real day in the form YYYY-MM-DD. */
 export function isDay(text: string): boolean {
@@ -475,6 +499,7 @@ export async function retroWithData(
   if (since !== null && !isDay(since)) {
     throw new Error(`since must be a day as YYYY-MM-DD, not ${since}`);
   }
+  assertPriced(deps.modelId ?? MODEL, deps.spending);
   // A question's limits, but with the retro's own output cap unless the caller overrides it.
   const limits = resolveLimits({
     ...deps.limits,
@@ -530,6 +555,8 @@ export async function retroWithData(
     })),
     otherNotes: notes.filter((n) => noteOwners.get(n.id) === null).map(toNote),
   };
+  // The same object the result carries, so a visitor sees the code's sections before the model's causes.
+  deps.onProgress?.({ kind: "facts", facts });
 
   if (covered.length < 2) {
     return {
@@ -594,13 +621,26 @@ export async function retroWithData(
   };
 
   const promptHash = await sha256(deps.prompt);
-  const attempt = (): Promise<RetroResult> =>
-    callModel(deps, limits, json, promptHash, facts, owners, deliveries);
-  const first = await attempt();
+  const attempt = (purpose: "retro" | "retro_retry"): Promise<RetroResult> =>
+    callModel(
+      deps,
+      limits,
+      json,
+      promptHash,
+      facts,
+      owners,
+      deliveries,
+      purpose,
+    );
+  const first = await attempt("retro");
   if (first.ok || !RETRIED_FAILURES.has(first.error.kind)) {
     return { result: first, sent, firstAttempt: null };
   }
-  return { result: await attempt(), sent, firstAttempt: first.error.record };
+  return {
+    result: await attempt("retro_retry"),
+    sent,
+    firstAttempt: first.error.record,
+  };
 }
 
 /** The one model call over the retro's data, and every check on its reply. */
@@ -612,6 +652,7 @@ async function callModel(
   facts: RetroFacts,
   owners: ReadonlyMap<string, string | null>,
   deliveries: ReadonlySet<string>,
+  purpose: "retro" | "retro_retry",
 ): Promise<RetroResult> {
   const fail = (
     error: DistributiveOmit<RetroFailure, keyof RetroFacts | "record">,
@@ -620,6 +661,12 @@ async function callModel(
     ok: false,
     error: { ...facts, ...error, record },
   });
+  // Asked before the request, and never after it: a refusal is no call, so it has no record.
+  if (deps.spending && !(await deps.spending.allow())) {
+    return fail({ kind: "budget_spent" }, null);
+  }
+  deps.onProgress?.({ kind: "request", purpose });
+  const model = deps.modelId ?? MODEL;
   const started = deps.clock();
   const deadline = AbortSignal.timeout(limits.timeoutSeconds * 1000);
   const signal = deps.signal
@@ -628,7 +675,7 @@ async function callModel(
   const tools: string[] = [];
   const usage = { calls: 0, inputTokens: 0, outputTokens: 0, tools };
   const record = (outcome: string): RetroRecord => ({
-    model: MODEL,
+    model,
     promptHash,
     calls: usage.calls,
     inputTokens: usage.inputTokens,
@@ -651,7 +698,7 @@ async function callModel(
   try {
     const replies = deps.model(
       {
-        model: MODEL,
+        model,
         max_tokens: limits.outputTokens,
         system: deps.prompt,
         messages: [{ role: "user", content: retroMessage(json) }],
@@ -691,6 +738,10 @@ async function callModel(
       interrupted() ??
       stop({ kind: "model_error", message: describeError(error) })
     );
+  }
+  // Outside the try, so the ledger's own errors reject the call rather than read as the model's.
+  if (final && deps.spending) {
+    await deps.spending.spend(costUsd(model, final.usage));
   }
   const cut = interrupted();
   if (cut) return cut;

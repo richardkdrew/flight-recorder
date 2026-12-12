@@ -82,7 +82,9 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
 - It runs on the Anthropic TypeScript SDK's tool runner, which works the same in Node and in Cloudflare Workers.
   The runtime passes the runner into the core, which steps it one model call at a time, so the core counts the calls, applies the timeout and records which ids each tool returned.
   The core does not import the SDK itself, because the SDK's types bring in Node's (ADR 0001).
-- The CLI uses `claude-sonnet-5-5`.
+- The runtime may pass the core a model id; the core's default, which the CLI uses, is `claude-sonnet-5-5`, and the site's Worker passes `claude-haiku-5-5` (ADR 0012).
+- The runtime may also pass a spending ledger, which the core asks before each model call and tells each call's cost after it, from a price table beside the model's name; a refusal ends the run as `budget_spent`. The CLI passes none.
+- A retro can report its steps as they happen: the code's change sections before any model call, each request, and the checked retro before a proposal's request, so the site can show a retro running.
 - A retro is the exception (ADR 0004): the code builds each change's section from fixed queries, and the model, in one call, writes only the causes that repeat and what went well over the events the code chose and each change's delivery facts, from which it takes every number; the core checks their citations and counts them.
   Its one tool is `answer`, whose input is that reply, and a reply withheld or not in the expected form is asked for once more, with every check (ADR 0011).
   A verdict orc records beside a decision shares the decision's row in the change's table.
@@ -93,19 +95,19 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
 - **`packages/core`:** the agent: its tools, its prompts (as files), the citation check, the "not enough data" rule and the limits.
   It reaches data only through a small interface for read-only queries, so it never knows whether the data is a local SQLite file or D1, and the model only through a tool runner the runtime passes in.
   The queries are the core's own fixed SQL, which runs on SQLite and on D1 alike.
+  `make pack-core`, run on a release's tagged commit, packs the core, built to JavaScript with `tsc` and with its prompts, as `dist/core/flight-core-<version>.tgz`, named after the tag, and orc's release attaches that tarball to the GitHub release, once its factory change for a project's release files is in, with no step by hand; the site installs it from the release's download URL, checked by its lockfile, and that is the only way the core leaves this repository (ADR 0012).
 - **`apps/cli`:** the `flight` command (`flight ask`, `flight retro`, `flight propose`, `flight seed`, `flight export`, `flight prepare`), over a read-only `node:sqlite` connection (ADR 0002) and the Anthropic SDK's tool runner; `flight propose` opens its issue, and `flight export` reads Flight Recorder's pull requests, through the owner's `gh` login.
   `flight prepare` reads a published data set file into an in-memory database instead of the log (ADR 0010).
 - **`data/synthetic/events.jsonl`:** the synthetic data set, one event per line in the format of orc's own export; `flight seed <file>` writes it into a new log, and the tests and the README's first steps use it.
 - **The published data set,** written by `flight export` (ADR 0008), is kept in the site's repository, as `data/events.jsonl` in `flight-recorder-site`, not in this one.
 - **The prepared answers** (once the owner copies a file to the site): the suggested questions' answers and the retro, written by `flight prepare` from the published data set (ADR 0010).
-- **The public site** is not part of this repository: it lives in its own repository, `flight-recorder-site`, built with Astro Starlight and served by one Cloudflare Worker, which from the live-questions change also runs the agent over D1, which is SQLite, so the same queries run in both places.
+- **The public site** is not part of this repository: it lives in its own repository, `flight-recorder-site`, built with Astro Starlight and served by one Cloudflare Worker, which from the live-questions change also runs the agent, from the core's tarball, over the published data set in SQLite on Cloudflare (D1 or a Durable Object's SQLite storage, as the site's change decides), so the same queries run in both places.
 
 The packages are one npm workspace, used as source with no build step (ADR 0001).
 Node 26 runs the CLI's TypeScript directly; `make setup` installs, `make check` runs the checks and the tests, and `make install` puts `flight` on the PATH.
 The CLI is never deployed; it runs only on the owner's Mac.
 The checks run on GitHub Actions (`.github/workflows/ci.yml`), on every pull request and every push to `main`, in four jobs whose names orc reads as the checks: `make check`, `acceptance/run`, `make build` and `acceptance/smoke` (`orc-project.toml`: `checks = "ci"`).
 Renaming a job makes every change fail its checks, since orc counts a missing job as failed; the preview the owner tries is still `make build` on the Mac.
-
 ## What must always hold
 
 The repository follows the owner's `AGENT-APPS.md` and `TYPESCRIPT.md` standards; these are the rules that matter most here.
@@ -124,7 +126,7 @@ The repository follows the owner's `AGENT-APPS.md` and `TYPESCRIPT.md` standards
   Tool results and a retro's data give each project as the last segment of its folder path, never the full path.
   A retro reads each friction note through the export's filter, once, as it reads it from the log, so its paths and email addresses are replaced by markers both in what it prints and in what it sends the model, and a proposal receives the same text (ADR 0009).
   Only the published data set reaches the site or this repository.
-- **Spending is capped in code.** Every model call has a timeout and an output cap; from the live-questions change on, a daily spending cap is checked before each call.
+- **Spending is capped in code.** Every model call has a timeout and an output cap; from the live-questions change on, the core asks the runtime's spending ledger before each call, and the site's ledger holds the daily cap.
 
 ## Tests and evals
 
@@ -187,7 +189,8 @@ The look comes from an established, well-maintained design system, not from agen
 The live part keeps spending capped, whoever visits:
   - answers to the suggested questions, and the retro, are worked out once and served as they are;
   - live questions go through Cloudflare's AI Gateway, which caches repeats and logs spending;
-  - each visitor is rate-limited, Turnstile keeps bots out, and a daily budget stops live answers once spent, leaving the prepared ones.
+  - each visitor may ask at most 10 live questions or retros an hour, Turnstile keeps bots out, and live answers stop for the day once 1 US dollar is spent, leaving the prepared ones, and the page says so;
+  - the site's Anthropic key sits in its own workspace, `flight-recorder-site`, with a monthly spend limit of 35 US dollars, as a backstop if the code's cap fails.
 - A visitor's question is untrusted like everything else, and the site has no write tools and only published data, so the worst case is an answer outside scope.
 
 It deploys from its own repository through GitHub Actions, as the factory's deploy path sets out: a preview for each change, production on a release.
@@ -200,12 +203,13 @@ It deploys from its own repository through GitHub Actions, as the factory's depl
 4. **The curated export** of Flight Recorder's own deliveries, which the owner approves.
 5. **The site:** the concept pages, the stories and the timeline, static, on Cloudflare, on the exported data.
 6. **Prepared answers:** `flight prepare` writes the suggested questions' answers and the retro from the published data set, which the owner checks; the site's own change stores and shows the file.
-7. **Live questions:** `ask` and the retro on the site, with the spending caps, deciding how the Worker gets the core.
+7. **Live questions,** in two changes (ADR 0012): first, here, the core packed as a tarball, which orc's release attaches to each release, for the site's Worker, taking its model, a spending ledger and a retro's progress from the runtime; then, in the site's repository, `ask` and the retro on the site, with the spending caps.
 
 ## Decided
 
 - Stack: TypeScript, so the CLI and the Worker share the core.
-- Models: `claude-sonnet-5-5` for the CLI; `claude-haiku-5-5` for the site's live questions, with its daily cap set by the owner in the live-questions change; the prepared answers come from the CLI's model.
+- Models: `claude-sonnet-5-5` for the CLI; `claude-haiku-5-5` for the site's live questions, with a daily cap of 1 US dollar and a 35-dollar monthly limit on its Anthropic workspace; the prepared answers come from the CLI's model.
+- Hosting cost: Cloudflare's Workers Paid plan, 5 US dollars a month, from the live-questions change, so the agent can run on the Worker.
 - The site's look: Astro Starlight's design, with only its theme settings changed; a framework is heavier than `UI.md`'s default, and it is chosen so no one designs pages by hand.
 - No separate telemetry service: the factory's SQLite log is enough.
 

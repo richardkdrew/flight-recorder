@@ -44,10 +44,18 @@ export type {
   RetroNote,
   RetroOptions,
   RetroOutcome,
+  RetroProgress,
   RetroRecord,
   RetroResult,
   RetroRun,
 } from "./retro.ts";
+export {
+  costUsd,
+  LONG_CONTEXT_FACTOR,
+  LONG_CONTEXT_TOKENS,
+  PRICES,
+} from "./spending.ts";
+export type { Price, Spending, Usage } from "./spending.ts";
 export { renderRetro } from "./retro-markdown.ts";
 export { propose } from "./propose.ts";
 export type {

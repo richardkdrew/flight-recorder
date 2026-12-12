@@ -1,6 +1,6 @@
 ---
 title: Robust timing tests
-status: draft
+status: approved
 size: full
 criteria:
   - id: AC84

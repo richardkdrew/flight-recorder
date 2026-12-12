@@ -42,10 +42,6 @@ questions:
     question: "As a backstop behind the code's 1 dollar a day, should the site's Anthropic key sit in its own Anthropic workspace with a monthly spend limit, and at what amount?"
     recommendation: "Yes, at 35 US dollars a month: just above 31 days at 1 dollar, so it stops spending only if the code's cap fails, and it keeps the site's spending apart from the CLI's in the Console."
     answer: "Yes, in its own Anthropic workspace, named flight-recorder-site, with a monthly spend limit of 35 US dollars."
-  - id: Q3
-    question: "Your request caps a day at 5 US dollars, but the earlier draft said 1, and Q2's 35 dollars a month was recommended as just above 31 days at 1 dollar. The spec now uses 5 a day. At 5 a day, 35 a month can run out in 7 busy days, and then live answers stop until the month resets (the site would show the prepared answers, as on a spent day). Keep the monthly limit at 35, or raise it?"
-    recommendation: "Raise it to 160 US dollars, just above 31 days at 5, so it stays a backstop that stops spending only if the code's cap fails; keep 35 only if you want the month, not the day, to be the real limit."
-    answer: null
 ---
 
 # Live questions, part 1: the core for the site's Worker
@@ -56,7 +52,7 @@ Live questions are built as two changes, one in each repository.
 This one, in Flight Recorder, makes the core something the site's Worker can install and run: `make pack-core`, run on a release's commit, packs the core, built to JavaScript with its prompts, as one tarball named after the release, such as `flight-core-0.7.0.tgz`.
 The tarball is attached to each GitHub release by orc's release, once the factory change that lets a project name a command whose output files go on each release is in; nothing in a release is done by hand, and this change adds no workflow.
 The core also gains the three things the Worker needs and the CLI does not: it runs on whichever model it is given (the site will give `claude-haiku-5-5`), it asks a spending ledger before every model call and tells it what each call cost, and a retro reports each step as it happens, so a visitor can watch it run.
-The second change, in `flight-recorder-site`, installs the tarball from the release and builds the Worker, the page, Turnstile, AI Gateway, the 10-an-hour limit and the 5-dollar day on top of this; it is outlined under Later, and the setup you do by hand is under Owner setup.
+The second change, in `flight-recorder-site`, installs the tarball from the release and builds the Worker, the page, Turnstile, AI Gateway, the 10-an-hour limit and the 1-dollar day on top of this; it is outlined under Later, and the setup you do by hand is under Owner setup.
 
 ## Approach
 
@@ -105,7 +101,7 @@ export function costUsd(model: string, usage: Usage): number;
 `ask()` steps its runner by hand instead of `for await`, so it can call `allow()` before each `next()`, which is what makes the runner send its next request; `retroWithData()` and the proposal's call ask before their one request each.
 A refusal is one new failure kind, `budget_spent`, on `AskFailure`, `RetroFailure` and `ProposalFailure`; the CLI never passes `spending`, but its failure lines gain `stopped: today's spending cap is reached` so every kind has one.
 A run refused part-way returns the failure, never a partial answer, so the site can say the answer stopped and why.
-The core checks before each call and so may run past the cap by the calls already in flight, a few cents at most; the ledger, the day and the 5-dollar cap are the site's.
+The core checks before each call and so may run past the cap by the calls already in flight, a few cents at most; the ledger, the day and the 1-dollar cap are the site's.
 This follows `AGENT-APPS.md` section 6: the cap is enforced by the app's own code before each call.
 
 **A retro's progress** (AC93).
@@ -130,7 +126,7 @@ A question gets no progress in this change.
 ## Owner setup
 
 Nothing for this change, before or after it merges, and nothing in any release: the tarball is attached by orc's release once the factory change is in, at `https://github.com/richardkdrew/flight-recorder/releases/download/v<version>/flight-core-<version>.tgz`.
-Q1 and Q2 are answered, and Q3 only sets the amount in step 4; the steps below are for the site's change, before its first preview.
+Q1 and Q2 are answered; the steps below are for the site's change, before its first preview.
 
 **Cloudflare** (dashboard at https://dash.cloudflare.com, the account the site deploys to)
 
@@ -143,7 +139,7 @@ Q1 and Q2 are answered, and Q3 only sets the amount in step 4; the steps below a
 
 **Anthropic** (Console at https://platform.claude.com)
 
-4. Settings > Workspaces > Create workspace, named `flight-recorder-site`; open it > Limits > set the monthly spend limit to 35 US dollars (Q2), or the amount Q3 gives.
+4. Settings > Workspaces > Create workspace, named `flight-recorder-site`; open it > Limits > set the monthly spend limit to 35 US dollars (Q2).
 5. API keys > Create key, in the workspace `flight-recorder-site`, named `site-worker`; copy it (shown once).
 
 **The Worker's secrets** (in the `flight-recorder-site` folder, once the Worker exists, which it does from the site's first deploy)
@@ -177,7 +173,7 @@ The Cloudflare API token from `scripts/bootstrap-cloudflare` needs nothing new i
 - npm pack writes the same bytes for the same files; if it does not, the builder makes the tarball reproducible some other way, since a tarball packed again must match the lockfile's integrity.
 - The tarball keeps `private: true`, so it can never be published to a registry by mistake, and drops `engines`, since a Worker has no Node version; the site's Node is 22 or 24.
 - No earlier criterion is replaced: the CLI passes none of the new deps, and AC89 and AC97 guard that. The release workflow and its criterion from the previous draft are removed on the owner's correction, and AC98 is no longer used.
-- The daily cap is 5 US dollars, as the request says; the earlier draft's 1 dollar was a mistake, corrected here and in `docs/ARCHITECTURE.md`. No criterion of this change names the amount, since the cap is the site's; Q1 and Q2 keep the wording they were answered in.
+- The daily cap is 1 US dollar, on the owner's correction, which replaces the 5 dollars in the first request; the workspace's monthly limit stays 35 US dollars, just above 31 days at 1 dollar, and the Workers Paid plan stays 5 US dollars a month. No criterion of this change names the amount, since the cap is the site's.
 - Dashboard labels in Owner setup are from Cloudflare's and Anthropic's documentation as I know it, not checked against the live dashboards; in particular, that a Turnstile hostname covers its subdomains, and that Workers previews use the same Worker's secrets.
 - The Workers Rate Limiting binding only counts over 10 or 60 seconds, so the site's 10-an-hour limit needs its own counter (in Later).
 
@@ -186,17 +182,17 @@ The Cloudflare API token from `scripts/bootstrap-cloudflare` needs nothing new i
 - **Live questions, part 2, in `flight-recorder-site`:** the next change, with its own spec, recommended as:
   - `@flight/core` installed from the release's download URL, `https://github.com/richardkdrew/flight-recorder/releases/download/v<version>/flight-core-<version>.tgz`, with npm's lockfile `integrity` checking it, instead of committing the tarball;
   - the Worker gains routes for a question and a retro, which check Turnstile's token with `siteverify`, then the visitor's count (at most 10 questions or retros an hour, by a hash of their address) and the day's spending, then run `ask()` or `propose()` with `modelId` `claude-haiku-5-5` and the Anthropic SDK's tool runner pointed at AI Gateway;
-  - the published events in a SQLite-backed Durable Object built from the bundled `data/events.jsonl` and named by its digest, rather than D1, so a preview's data set never overwrites production's and the deploy needs no database step; the ledger in a second Durable Object, one for every version, so previews and production share one 5-dollar day (UTC), keeping each run's cost so the concept page can measure from it;
+  - the published events in a SQLite-backed Durable Object built from the bundled `data/events.jsonl` and named by its digest, rather than D1, so a preview's data set never overwrites production's and the deploy needs no database step; the ledger in a second Durable Object, one for every version, so previews and production share one 1-dollar day (UTC), keeping each run's cost so the concept page can measure from it;
   - a retro streamed to the page as `onProgress` reports it; approving or rejecting its proposal kept only in the visitor's browser session, with nothing sent anywhere;
   - the prepared answers and retro shown as they are today whenever live answers are off;
   - its first page script and Turnstile's script, both of which the site's ADR 0004 rules out today, so that change supersedes it.
 - **The site's page, in that change:**
   - before a visitor types, it shows how many of their 10 questions are left this hour, or that live questions are off for today;
-  - when the day's 5 dollars are spent, it says live questions are back at the reset time in the visitor's own time zone, that the prepared answers still work, and that the site spends at most 5 dollars a day on live answers;
+  - when the day's 1 dollar is spent, it says live questions are back at the reset time in the visitor's own time zone, that the prepared answers still work, and that the site spends at most 1 dollar a day on live answers;
   - when a visitor's 10 are used, it says when they can ask again;
   - if the budget runs out during an answer, it says the answer stopped for that reason, and never shows part of an answer as complete;
   - if the Turnstile check fails, it asks them to reload and try again.
-- **A short concept page on how live questions are paid for:** which model answers; how the spending is capped (Turnstile, 10 an hour per visitor, AI Gateway's cache, the 5-dollar day, and the workspace's monthly limit (Q3)); and why the prepared answers cost nothing.
+- **A short concept page on how live questions are paid for:** which model answers; how the spending is capped (Turnstile, 10 an hour per visitor, AI Gateway's cache, the 1-dollar day, and the workspace's 35-dollar monthly limit); and why the prepared answers cost nothing.
   Its numbers, such as what was spent today and the average cost of a question so far, are measured from the spending ledger, never estimates.
 - Counting a reply AI Gateway served from its cache as free (from its `cf-aig-cache-status` header), so the ledger and the concept page match what Anthropic bills.
 - Progress for a question's tool calls, so a visitor can watch a question too.

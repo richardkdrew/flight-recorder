@@ -189,7 +189,7 @@ The look comes from an established, well-maintained design system, not from agen
 The live part keeps spending capped, whoever visits:
   - answers to the suggested questions, and the retro, are worked out once and served as they are;
   - live questions go through Cloudflare's AI Gateway, which caches repeats and logs spending;
-  - each visitor may ask at most 10 live questions or retros an hour, Turnstile keeps bots out, and live answers stop for the day once 5 US dollars are spent, leaving the prepared ones, and the page says so;
+  - each visitor may ask at most 10 live questions or retros an hour, Turnstile keeps bots out, and live answers stop for the day once 1 US dollar is spent, leaving the prepared ones, and the page says so;
   - the site's Anthropic key sits in its own workspace, `flight-recorder-site`, with a monthly spend limit of 35 US dollars, as a backstop if the code's cap fails.
 - A visitor's question is untrusted like everything else, and the site has no write tools and only published data, so the worst case is an answer outside scope.
 
@@ -208,7 +208,7 @@ It deploys from its own repository through GitHub Actions, as the factory's depl
 ## Decided
 
 - Stack: TypeScript, so the CLI and the Worker share the core.
-- Models: `claude-sonnet-5-5` for the CLI; `claude-haiku-5-5` for the site's live questions, with a daily cap of 5 US dollars and a 35-dollar monthly limit on its Anthropic workspace; the prepared answers come from the CLI's model.
+- Models: `claude-sonnet-5-5` for the CLI; `claude-haiku-5-5` for the site's live questions, with a daily cap of 1 US dollar and a 35-dollar monthly limit on its Anthropic workspace; the prepared answers come from the CLI's model.
 - Hosting cost: Cloudflare's Workers Paid plan, 5 US dollars a month, from the live-questions change, so the agent can run on the Worker.
 - The site's look: Astro Starlight's design, with only its theme settings changed; a framework is heavier than `UI.md`'s default, and it is chosen so no one designs pages by hand.
 - No separate telemetry service: the factory's SQLite log is enough.

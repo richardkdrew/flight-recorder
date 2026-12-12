@@ -120,7 +120,7 @@ Read `docs/ARCHITECTURE.md` and `docs/adr/` first; these are the things they do 
   `retro-claims-only-what-it-cites.json` (issue #12) is checked for what its causes cite, not only how it ends, so a live reply that overstates fails `make check` after `make record`; that is intended.
 - `acceptance/ac19-default-timeout.test.ts` waits the real 120 seconds and `acceptance/ac23-gh-timeout.test.ts` and `acceptance/ac40-gh-timeout.test.ts` the real 60 seconds of `gh`'s limit, so the acceptance run takes about two minutes.
 - The question's timeout is an `AbortSignal.timeout`, whose timer does not keep Node alive; a fake `fetch` that hangs must hold a timer of its own, as `apps/cli/tests/replay.ts` does.
-- `acceptance/ac5-default-timeout.test.ts` waits the real 120 seconds and checks the time with `performance.now()`. If the Mac sleeps during it (on battery, `pmset -g log` shows `Maintenance Sleep` and `DarkWake`), it reports 400 seconds or more and fails, and `caffeinate -i` does not stop that sleep. Rerun it with the Mac awake before suspecting the timeout code.
+- The timing tests check a run's time only through `assertTook(run, { atLeast?, under })`: `atLeast` against `seconds` (the clock) and `under` against `awakeSeconds`, a 100 ms heartbeat's time in which each gap counts at most a second, so a sleeping Mac no longer fails them. Both live in `apps/cli/tests/timing.ts` (eslint-checked, with unit tests), which `acceptance/support.ts` re-exports; a new runner that times a run uses its `stopwatch()`.
 - A tool result's byte cap is checked against the exact JSON `fitRows` emits, `truncated` included; `describe_log` passes its types and versions to it as one list, so the cap covers the whole result.
 
 ## The log

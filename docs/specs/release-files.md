@@ -1,6 +1,6 @@
 ---
 title: The release files
-status: draft
+status: approved
 size: small
 criteria:
   - id: AC98

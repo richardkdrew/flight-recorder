@@ -2,7 +2,8 @@
 // as `flight retro` does) prints exactly what `flight retro` prints for the same log and first reply, then sends
 // exactly one more request, offering no tools, and when its reply passes the checks prints `## Proposal: <title>`,
 // `The problem: <problem>`, `The change: <change>` and `Rests on (<n> changes, <m> events): ` with every id it
-// cites, n and m counted by the code as for a cause; 2 requests in all.
+// cites, n and m counted by the code as for a cause; 2 requests in all. The retro's own request now offers only the
+// `answer` tool (AC80, replacing "the retro's request offers no tools").
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +18,7 @@ import {
   proposalReply,
   type Proposal,
 } from "./fixtures/propose.ts";
-import { changeHeadings, offersNoTools } from "./retro-support.ts";
+import { assertOffersOnlyTheAnswerTool, changeHeadings, offersNoTools } from "./retro-support.ts";
 import {
   assertStartsWithRetro,
   propose,
@@ -63,10 +64,10 @@ test("AC18 flight propose prints exactly what flight retro prints for the same l
   assert.ok(rest.trimStart().startsWith(`## Proposal: ${GOOD.title}`), `the proposal should follow the retro\n${showP(run)}`);
 });
 
-test("AC18 flight propose sends 2 requests in all, the second offering no tools", async () => {
+test("AC18 flight propose sends 2 requests in all, the retro's offering only the answer tool (AC80) and the second no tools", async () => {
   const { run } = await proposeOn(GOOD);
   assert.equal(run.requests.length, 2, `flight propose should send exactly 2 requests\n${showP(run)}`);
-  assert.ok(offersNoTools(run.requests[0]!), "the retro's request offers tools");
+  assertOffersOnlyTheAnswerTool(run.requests[0]!);
   assert.ok(offersNoTools(run.requests[1]!), `the proposal's request offers tools: ${run.requests[1]!.body.slice(0, 500)}`);
 });
 

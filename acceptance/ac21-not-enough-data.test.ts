@@ -4,6 +4,9 @@
 // at least one cause that repeats` when `## Causes that repeat` was printed with no cause, and exits as
 // `flight retro` would. When the proposal's reply says the causes cannot support a proposal, it prints
 // `not enough data yet: ` and what the reply says it would need, asks no question, runs no command, exits 0.
+//
+// AC80 (docs/specs/retro-facts.md): "sends no second request" now means no proposal request, since a withheld retro
+// reply or one not in the expected form is sent once more (AC79); here each such reply is served twice.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -29,6 +32,9 @@ async function both(events: readonly Event[], args: string[], retroReplies: Repl
   return { run, retroRun };
 }
 
+/** A withheld reply or one not in the expected form, served to the retro's request and to its one retry (AC79). */
+const twice = (reply: Reply): Reply[] => [reply, reply];
+
 const CASES: [string, readonly Event[], string[], Reply[], Record<string, number> | undefined][] = [
   ["1 change is covered", onlyDeliveries(RANGE.first, RANGE.merged, RANGE.sentBack), [], [notEnoughData("never asked")], undefined],
   ["no change is covered", onlyDeliveries(RANGE.merged, RANGE.sentBack, RANGE.works), [], [notEnoughData("never asked")], undefined],
@@ -38,15 +44,15 @@ const CASES: [string, readonly Event[], string[], Reply[], Record<string, number
     "the retro's causes are withheld (AC13)",
     DETAIL_EVENTS,
     [],
-    [retroReply([{ text: "AC21-BAD-CAUSE: rests on an id that was not sent", cites: [ev("x", "s1"), ev("w", "a2"), MISSING_ID] }], [])],
+    twice(retroReply([{ text: "AC21-BAD-CAUSE: rests on an id that was not sent", cites: [ev("x", "s1"), ev("w", "a2"), MISSING_ID] }], [])),
     undefined,
   ],
-  ["the retro's reply is not in the expected form (AC13)", DETAIL_EVENTS, [], [rawText("AC21-PROSE: escalations repeat.")], undefined],
+  ["the retro's reply is not in the expected form (AC13)", DETAIL_EVENTS, [], twice(rawText("AC21-PROSE: escalations repeat.")), undefined],
   ["the retro's request gets no reply within the timeout (AC13)", DETAIL_EVENTS, [], [HANG], { timeoutSeconds: 2 }],
 ];
 
 for (const [name, events, args, replies, limits] of CASES) {
-  test(`AC21 when ${name}, flight propose prints what flight retro prints, sends no second request and exits as it does`, { timeout: 60_000 }, async () => {
+  test(`AC21 when ${name}, flight propose prints what flight retro prints, sends no proposal request and exits as it does`, { timeout: 60_000 }, async () => {
     const { run, retroRun } = await both(events, args, replies, limits);
     assert.equal(run.stdout, retroRun.stdout, `stdout should be exactly what flight retro prints\n--- flight retro ---\n${retroRun.stdout}\n--- flight propose ---\n${showP(run)}`);
     assert.equal(run.code, retroRun.code, `flight propose should exit as flight retro does (${String(retroRun.code)})\n${showP(run)}`);
@@ -55,13 +61,13 @@ for (const [name, events, args, replies, limits] of CASES) {
   });
 }
 
-test("AC21 when '## Causes that repeat' is printed with no cause, flight propose adds 'not enough data yet: a proposal needs at least one cause that repeats'", async () => {
+test("AC21 when '## Causes that repeat' is printed with no cause, flight propose sends no proposal request and adds 'not enough data yet: a proposal needs at least one cause that repeats'", async () => {
   const { run, retroRun } = await both(DETAIL_EVENTS, [], [NO_CAUSE_LEFT_REPLY]);
   assert.ok(sections(retroRun.stdout).some((s) => s.heading === CAUSES), `flight retro should print "## ${CAUSES}"\n${retroRun.stdout}`);
   assertStartsWithRetro(run, retroRun);
   assert.ok(lines(run.stdout.slice(retroRun.stdout.length)).includes(NO_CAUSE_LINE), `no line "${NO_CAUSE_LINE}" after the retro\n${showP(run)}`);
   assert.equal(run.code, retroRun.code, `flight propose should exit as flight retro does (${String(retroRun.code)})\n${showP(run)}`);
-  assert.equal(run.requests.length, 1, `flight propose should send no second request\n${showP(run)}`);
+  assert.equal(run.requests.length, 1, `flight propose should send no proposal request\n${showP(run)}`);
   assertNothingOffered(run);
 });
 

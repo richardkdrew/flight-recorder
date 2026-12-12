@@ -2,6 +2,9 @@
 // the reply is not in the expected form, or when no reply arrives within the timeout, the change sections are
 // still printed, neither `## Causes that repeat` nor `## What went well` is, stderr says why, and it exits 1.
 // The 120-second default is in ac13-default-timeout.test.ts and the data cap in ac13-data-cap.test.ts.
+//
+// AC79 (docs/specs/retro-facts.md) replaces AC13's single request for a withheld reply or one not in the expected
+// form: such a reply is sent once more, so here each is served twice, and two requests are sent.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,6 +20,9 @@ const GOOD_CAUSE: RetroItem = {
   cites: [ev("x", "s1"), ev("y", "s1")],
 };
 const GOOD_WELL: RetroItem = { text: "AC13-GOOD-WELL: small-fix went through first time", cites: [DETAIL.w.id] };
+
+/** A withheld reply or one not in the expected form, served to the first request and to its one retry (AC79). */
+const twice = (reply: Reply): Reply[] => [reply, reply];
 
 async function detailRetro(replies: Reply[], limits?: Record<string, number>): Promise<Run> {
   const { log, env } = retroSetup(DETAIL_EVENTS);
@@ -47,30 +53,30 @@ for (const [name, bad] of [
 ] as const) {
   test(`AC13 a cause citing ${name} withholds both sections, names the id, exit 1`, async () => {
     const cause: RetroItem = { text: "AC13-BAD-CAUSE: a cause resting on an id that was not sent", cites: [ev("x", "s2"), ev("w", "a2"), bad] };
-    const run = await detailRetro([retroReply([GOOD_CAUSE, cause], [GOOD_WELL])]);
+    const run = await detailRetro(twice(retroReply([GOOD_CAUSE, cause], [GOOD_WELL])));
     assertSectionsOnly(run, [cause.text, GOOD_CAUSE.text, GOOD_WELL.text]);
     assert.ok(withheldLine(run).includes(bad), `the withheld line should name ${bad}\n${show(run)}`);
-    assert.equal(run.requests.length, 1, show(run));
+    assert.equal(run.requests.length, 2, show(run));
   });
 }
 
 test("AC13 a went-well item citing an id that was not sent withholds both sections, exit 1", async () => {
   const well: RetroItem = { text: "AC13-BAD-WELL: praise resting on nothing real", cites: [MISSING_ID] };
-  const run = await detailRetro([retroReply([GOOD_CAUSE], [GOOD_WELL, well])]);
+  const run = await detailRetro(twice(retroReply([GOOD_CAUSE], [GOOD_WELL, well])));
   assertSectionsOnly(run, [GOOD_CAUSE.text, GOOD_WELL.text, well.text]);
   assert.ok(withheldLine(run).includes(MISSING_ID), `the withheld line should name ${MISSING_ID}\n${show(run)}`);
 });
 
 test("AC13 a cause that cites nothing withholds both sections: 'causes withheld: it cited nothing', exit 1", async () => {
   const cause: RetroItem = { text: "AC13-EMPTY-CAUSE: a cause with no citations", cites: [] };
-  const run = await detailRetro([retroReply([cause], [GOOD_WELL])]);
+  const run = await detailRetro(twice(retroReply([cause], [GOOD_WELL])));
   assertSectionsOnly(run, [cause.text, GOOD_WELL.text]);
   assert.ok(run.stderr.includes("causes withheld: it cited nothing"), `stderr should say "causes withheld: it cited nothing"\n${show(run)}`);
 });
 
 test("AC13 a went-well item that cites nothing withholds both sections, exit 1", async () => {
   const well: RetroItem = { text: "AC13-EMPTY-WELL: an item with no citations", cites: [] };
-  const run = await detailRetro([retroReply([GOOD_CAUSE], [well])]);
+  const run = await detailRetro(twice(retroReply([GOOD_CAUSE], [well])));
   assertSectionsOnly(run, [GOOD_CAUSE.text, well.text]);
   withheldLine(run);
 });
@@ -81,8 +87,9 @@ for (const [name, reply] of [
   ["a retro reply with no went_well", rawText(JSON.stringify({ kind: "retro", causes: [GOOD_CAUSE] }))],
 ] as const) {
   test(`AC13 a reply that is ${name} prints 'stopped: the model's reply was not in the expected form', exit 1`, async () => {
-    const run = await detailRetro([reply]);
+    const run = await detailRetro(twice(reply));
     assertSectionsOnly(run, ["AC13-PROSE", "AC13-ASK-FORM", GOOD_CAUSE.text]);
+    assert.equal(run.requests.length, 2, show(run));
     assert.ok(
       run.stderr.includes("stopped: the model's reply was not in the expected form"),
       `stderr should say "stopped: the model's reply was not in the expected form"\n${show(run)}`,

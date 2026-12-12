@@ -622,7 +622,16 @@ export async function retroWithData(
 
   const promptHash = await sha256(deps.prompt);
   const attempt = (purpose: "retro" | "retro_retry"): Promise<RetroResult> =>
-    callModel(deps, limits, json, promptHash, facts, owners, deliveries, purpose);
+    callModel(
+      deps,
+      limits,
+      json,
+      promptHash,
+      facts,
+      owners,
+      deliveries,
+      purpose,
+    );
   const first = await attempt("retro");
   if (first.ok || !RETRIED_FAILURES.has(first.error.kind)) {
     return { result: first, sent, firstAttempt: null };

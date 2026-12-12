@@ -56,7 +56,10 @@ function priceOf(model: string): Price {
 }
 
 /** Throws, naming the model, when spending is capped and the core cannot price `model`: called before any request. */
-export function assertPriced(model: string, spending: Spending | undefined): void {
+export function assertPriced(
+  model: string,
+  spending: Spending | undefined,
+): void {
   if (spending !== undefined) priceOf(model);
 }
 

@@ -27,7 +27,7 @@ import {
 import type { DataSetEvent } from "../src/seed.ts";
 import { openLog } from "../src/sqlite-log.ts";
 import { event, hex32, makeLog } from "./harness.ts";
-import { answerCall, finalReply, message, toolUse } from "./replay.ts";
+import { answerCall, finalReply, toolUse } from "./replay.ts";
 
 const HAIKU = "claude-haiku-5-5";
 const ASK_PROMPT = readFileSync(ASK_PROMPT_URL, "utf8");
@@ -236,9 +236,9 @@ describe("ask() with a model and a spending ledger", () => {
     });
     log.close();
     expect(result.ok && result.value.record.model).toBe(HAIKU);
-    expect(h.timeline.filter((e) => e.kind === "request")).toEqual([
-      { kind: "request", model: HAIKU },
-    ]);
+    expect(h.timeline.filter((e) => e.kind === "request")).toEqual(
+      replies().map(() => ({ kind: "request", model: HAIKU })),
+    );
   });
 
   test("asks before each request, spends each reply's cost before the next ask, and closes the runner when refused", async () => {

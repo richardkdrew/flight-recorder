@@ -110,6 +110,14 @@ Read `docs/ARCHITECTURE.md` and `docs/adr/` first; these are the things they do 
 - `delivery_facts` has its own byte cap, `DELIVERY_FACTS_BYTE_CAP`, and no row cap. `most_build_attempts` lists every delivery that ties and is never cut, so a log of about 1,800 deliveries all tied would pass the cap.
 - Every id the result holds, in an entry or in `longest_wait` and `most_build_attempts`, must come out of `idsIn()`, or an answer citing it is withheld.
 
+## The core for the site's Worker
+
+- `modelId`, `spending` and `onProgress` (ADR 0012) are optional deps the CLI never passes; AC89 and AC97 fail if the CLI's requests or results change, so keep every new behaviour behind them.
+- `ask()` steps the SDK's runner with `next()` by hand instead of `for await`, because `next()` is what sends the next request: `spending.allow()` must come just before it, and `spend()` just after each reply, before the next `allow()`. A refusal calls the runner's `return()` and ends as `budget_spent`, never a partial answer.
+- With `spending` given, `assertPriced()` (`spending.ts`) throws before any request for a model `PRICES` does not hold; without `spending` any model runs. `PRICES` holds `claude-haiku-5-5` only (the spec rules out others), so `costUsd(MODEL, ...)` throws.
+- A retro's retry asks the ledger again; a refusal there is `budget_spent` with no record, while the first attempt's record stays in `firstAttempt`.
+- `scripts/pack-core` refuses an unclean tree, so run it in a checkout with nothing untracked (the acceptance tests make their own temporary repository). It builds with `packages/core/tsconfig.pack.json`, which extends the core's config, so a source file the core's `tsc` accepts is packed as it is; AC95 fails if a built `.js` imports anything but relative `.js` paths and `zod`.
+
 ## Tests
 
 - `hex32()` in `apps/cli/tests/harness.ts` only pads its prefix with zeros, so a label such as `n1` gives an id that is not hex and fails the published format; use labels of hex digits.

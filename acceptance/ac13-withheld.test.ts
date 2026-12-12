@@ -13,7 +13,7 @@ import { MISSING_ID } from "./fixtures/events.ts";
 import { HANG, answer, delayed, rawText, retroReply, type Reply, type RetroItem } from "./fixtures/replies.ts";
 import { DETAIL, DETAIL_EVENTS, DETAIL_HEADINGS, ev, note } from "./fixtures/retro.ts";
 import { CAUSES, WENT_WELL, changeHeadings, retro, retroSetup, sections } from "./retro-support.ts";
-import { lines, show, type Run } from "./support.ts";
+import { assertTook, lines, show, type Run } from "./support.ts";
 
 const GOOD_CAUSE: RetroItem = {
   text: "AC13-GOOD-CAUSE: escalations waited on the owner",
@@ -101,12 +101,12 @@ test("AC13 no reply within the timeout prints 'stopped: no answer within <s> sec
   const run = await detailRetro([HANG], { timeoutSeconds: 2 });
   assertSectionsOnly(run);
   assert.ok(run.stderr.includes("stopped: no answer within 2 seconds"), `stderr should say "stopped: no answer within 2 seconds"\n${show(run)}`);
-  assert.ok(run.seconds >= 1.8 && run.seconds < 30, `it stopped after ${run.seconds.toFixed(1)} seconds, not about 2`);
+  assertTook(run, { atLeast: 1.8, under: 30 });
 });
 
 test("AC13 a valid reply that would arrive after the timeout is not printed, exit 1", { timeout: 60_000 }, async () => {
   const run = await detailRetro([delayed(6_000, retroReply([GOOD_CAUSE], [GOOD_WELL]))], { timeoutSeconds: 2 });
   assertSectionsOnly(run, [GOOD_CAUSE.text, GOOD_WELL.text]);
   assert.ok(run.stderr.includes("stopped: no answer within 2 seconds"), `stderr should say "stopped: no answer within 2 seconds"\n${show(run)}`);
-  assert.ok(run.seconds < 5.5, `it waited ${run.seconds.toFixed(1)} seconds, past its 2-second timeout`);
+  assertTook(run, { under: 5.5 });
 });

@@ -2,6 +2,7 @@
 // a replay `fetch` that serves hand-written model replies, and a runner for `flight`.
 
 import { after } from "node:test";
+import { AssertionError } from "node:assert";
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
@@ -191,7 +192,59 @@ export function envFor(home: string, xdgStateHome?: string): Record<string, stri
   return env;
 }
 
-export type Run = { code: number; stdout: string; stderr: string; requests: Request[]; seconds: number };
+/** A run's time: `seconds` by the clock, and `awakeSeconds`, in which each pause of the process counts at most 1 second. */
+export type Timing = { seconds: number; awakeSeconds: number };
+
+/** The longest gap between two heartbeats that counts in full; a longer one is the process not running at all. */
+const MAX_GAP_MS = 1000;
+
+/**
+ * Starts timing a run. A heartbeat every 100 ms measures how long the process was running: when the Mac sleeps or
+ * the process gets no CPU, the code's timer and this clock are held up together, so a long gap counts only 1 second.
+ * The heartbeat is unref()ed so it never keeps the process alive. `stop()` may be called more than once.
+ */
+export function stopwatch(): { stop(): Timing } {
+  const started = performance.now();
+  let last = started;
+  let awakeMs = 0;
+  let result: Timing | undefined;
+  const beat = (): void => {
+    const now = performance.now();
+    awakeMs += Math.min(now - last, MAX_GAP_MS);
+    last = now;
+  };
+  const heartbeat = setInterval(beat, 100);
+  heartbeat.unref();
+  return {
+    stop(): Timing {
+      if (!result) {
+        clearInterval(heartbeat);
+        beat();
+        result = { seconds: (last - started) / 1000, awakeSeconds: awakeMs / 1000 };
+      }
+      return result;
+    },
+  };
+}
+
+/**
+ * Checks a run's time: not too early by the clock (`seconds >= atLeast`, when given), and not too late by its awake
+ * time (`awakeSeconds < under`), so a pause of the whole process never fails a run that stopped at its limit.
+ */
+export function assertTook(run: Timing, bounds: { atLeast?: number; under: number }): void {
+  const early = bounds.atLeast !== undefined && !(run.seconds >= bounds.atLeast);
+  const late = !(run.awakeSeconds < bounds.under);
+  if (!early && !late) return;
+  const wanted = bounds.atLeast === undefined ? `under ${bounds.under}` : `at least ${bounds.atLeast} and under ${bounds.under}`;
+  throw new AssertionError({
+    message: `it stopped after ${run.seconds.toFixed(1)} seconds by the clock (${run.awakeSeconds.toFixed(1)} awake), not ${wanted}`,
+    actual: { seconds: run.seconds, awakeSeconds: run.awakeSeconds },
+    expected: bounds,
+    operator: "assertTook",
+  });
+}
+
+export type Run = { code: number; stdout: string; stderr: string; requests: Request[] } & Timing;
 
 /** Runs `flight` through runCli with a replay of `replies` as the model. */
 export async function flight(
@@ -203,10 +256,13 @@ export async function flight(
   const stderr = collector();
   const deps: Record<string, unknown> = { env: options.env, stdout, stderr, fetch: model.fetch };
   if (options.limits) deps.limits = options.limits;
-  const started = performance.now();
-  const code = await runCli(argv, deps as never);
-  const seconds = (performance.now() - started) / 1000;
-  return { code, stdout: stdout.text, stderr: stderr.text, requests: model.requests, seconds };
+  const watch = stopwatch();
+  try {
+    const code = await runCli(argv, deps as never);
+    return { code, stdout: stdout.text, stderr: stderr.text, requests: model.requests, ...watch.stop() };
+  } finally {
+    watch.stop();
+  }
 }
 
 /** A log of its own and an environment whose default log path is empty. */

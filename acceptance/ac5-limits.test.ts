@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 
 import { D1, E1 } from "./fixtures/events.ts";
 import { HANG, answer, delayed, toolUse, type Reply } from "./fixtures/replies.ts";
-import { flight, lines, setup, show, type Run } from "./support.ts";
+import { assertTook, flight, lines, setup, show, type Run } from "./support.ts";
 
 const QUESTION = "Which delivery took longest?";
 
@@ -62,7 +62,7 @@ test("AC5 a question with no final reply within its timeout prints 'stopped: no 
   });
   assert.equal(run.code, 1, show(run));
   assert.ok(run.stderr.includes("stopped: no answer within 2 seconds"), `stderr should say "stopped: no answer within 2 seconds"\n${show(run)}`);
-  assert.ok(run.seconds >= 1.8 && run.seconds < 30, `it stopped after ${run.seconds.toFixed(1)} seconds, not about 2`);
+  assertTook(run, { atLeast: 1.8, under: 30 });
   assertNoAnswer(run);
 });
 
@@ -76,6 +76,6 @@ test("AC5 an answer that would arrive after the question's timeout is not printe
   });
   assert.equal(run.code, 1, show(run));
   assert.ok(run.stderr.includes("stopped: no answer within 2 seconds"), `stderr should say "stopped: no answer within 2 seconds"\n${show(run)}`);
-  assert.ok(run.seconds < 5.5, `it waited ${run.seconds.toFixed(1)} seconds, past its 2-second timeout`);
+  assertTook(run, { under: 5.5 });
   assertNoAnswer(run, text);
 });

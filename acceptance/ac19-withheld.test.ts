@@ -18,6 +18,7 @@ import {
   withRetro,
   type ProposeRun,
 } from "./propose-support.ts";
+import { assertTook } from "./support.ts";
 
 async function proposeWith(second: Reply, limits?: Record<string, number>) {
   const { log, env, retroRun } = await withRetro(DETAIL_EVENTS, [], [RETRO_REPLY], limits);
@@ -85,12 +86,12 @@ test("AC19 no proposal reply within the timeout prints 'stopped: no answer withi
   const { run, retroRun } = await proposeWith(HANG, { timeoutSeconds: 2 });
   assertWithheld(run, retroRun);
   assert.ok(run.stderr.includes("stopped: no answer within 2 seconds"), `stderr should say "stopped: no answer within 2 seconds"\n${showP(run)}`);
-  assert.ok(run.seconds >= 1.8 && run.seconds < 30, `it stopped after ${run.seconds.toFixed(1)} seconds, not about 2`);
+  assertTook(run, { atLeast: 1.8, under: 30 });
 });
 
 test("AC19 a valid proposal that would arrive after the timeout is not printed, exit 1", { timeout: 60_000 }, async () => {
   const { run, retroRun } = await proposeWith(delayed(6_000, proposalReply(GOOD)), { timeoutSeconds: 2 });
   assertWithheld(run, retroRun);
   assert.ok(run.stderr.includes("stopped: no answer within 2 seconds"), `stderr should say "stopped: no answer within 2 seconds"\n${showP(run)}`);
-  assert.ok(run.seconds < 5.5, `it waited ${run.seconds.toFixed(1)} seconds, past its 2-second timeout`);
+  assertTook(run, { under: 5.5 });
 });

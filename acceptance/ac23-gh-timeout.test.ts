@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { DETAIL_EVENTS } from "./fixtures/retro.ts";
 import { GOOD, RETRO_REPLY, proposalReply } from "./fixtures/propose.ts";
 import { retroSetup } from "./retro-support.ts";
-import { lines } from "./support.ts";
+import { assertTook, lines } from "./support.ts";
 import { propose, showP } from "./propose-support.ts";
 
 test("AC23 when gh runs for more than 60 seconds it is stopped: 'stopped: could not open the issue: ' and why, exit 1", { timeout: 150_000 }, async () => {
@@ -20,6 +20,6 @@ test("AC23 when gh runs for more than 60 seconds it is stopped: 'stopped: could 
   const line = lines(run.stderr).find((l) => l.includes("stopped: could not open the issue: "));
   assert.ok(line, `stderr should say "stopped: could not open the issue: " and why\n${showP(run)}`);
   assert.ok(line.trim().length > "stopped: could not open the issue: ".length, `stderr should say why: ${line}`);
-  assert.ok(run.seconds >= 58 && run.seconds < 100, `gh was stopped after ${run.seconds.toFixed(1)} seconds, not about 60`);
+  assertTook(run, { atLeast: 58, under: 100 });
   assert.ok(!run.stdout.includes("opened: "), `stdout says it opened the issue\n${showP(run)}`);
 });

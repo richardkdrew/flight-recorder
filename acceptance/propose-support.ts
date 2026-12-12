@@ -8,7 +8,7 @@ import { runCli } from "../apps/cli/src/cli.ts";
 import type { Event } from "./fixtures/events.ts";
 import type { Reply } from "./fixtures/replies.ts";
 import { retro, retroSetup, sections } from "./retro-support.ts";
-import { lines, replay, show, type Run } from "./support.ts";
+import { lines, replay, show, stopwatch, type Run } from "./support.ts";
 
 export const FACTORY_REPO = "richardkdrew/agentic-orc-factory";
 export const QUESTION = `Open this proposal as an issue on ${FACTORY_REPO}? [y/N] `;
@@ -114,10 +114,13 @@ export async function flightWith(argv: string[], options: ProposeOptions): Promi
       return gh;
     };
   }
-  const started = performance.now();
-  const code = await runCli(argv, deps as never);
-  const seconds = (performance.now() - started) / 1000;
-  return { code, stdout: stdout.text, stderr: stderr.text, requests: model.requests, seconds, answers, runs };
+  const watch = stopwatch();
+  try {
+    const code = await runCli(argv, deps as never);
+    return { code, stdout: stdout.text, stderr: stderr.text, requests: model.requests, ...watch.stop(), answers, runs };
+  } finally {
+    watch.stop();
+  }
 }
 
 /** Runs `flight propose <args>`. */

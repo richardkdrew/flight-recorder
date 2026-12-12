@@ -1,1 +1,5 @@
 checks = "ci"
+
+[release]
+command = "make pack-core"
+files = ["dist/core/flight-core-{version}.tgz"]

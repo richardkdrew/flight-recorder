@@ -1,0 +1,42 @@
+# 0012: The site's Worker installs the core as a packed tarball that the site commits by digest, and passes in its model, its spending ledger and a retro's progress
+
+Status: draft
+Date: 2026-12-12
+
+## Context
+
+Live questions run Flight Recorder's agent on the site's Cloudflare Worker, which lives in its own repository, `flight-recorder-site`, beside the published data set it must read (ADR 0008).
+The core is a private workspace package used as source (ADR 0001), so nothing outside this repository can install it as it is.
+The owner's `TYPESCRIPT.md` says a package installed elsewhere ships JavaScript built with `tsc`; `GITHUB.md` says not to build release automation until its lack causes friction.
+The site already takes two files from this repository the same way: the export and the prepared answers, each copied byte for byte and checked by its digest (the site's ADR 0002 and ADR 0003).
+The core also names its model once, `claude-sonnet-5-5` (ADR 0003), has no spending cap, and returns a retro only when it ends, while the site needs `claude-haiku-5-5`, a daily cap checked before each model call, and a retro a visitor can watch step by step.
+
+## Decision
+
+- Live questions are two changes, one in each repository, in order: this one makes the core installable and gives it what the Worker needs; the site's change then builds the Worker, the page and the spending caps on it.
+- `make pack-core` builds the core to JavaScript with `tsc` and packs it, with its three prompts, as `dist/core/flight-core-<version>.tgz`, and prints its SHA-256. The same commit always gives the same bytes.
+- The owner gives the tarball to the site's change, which commits it unchanged and depends on it with npm's `file:` form, so `package-lock.json` pins its integrity; a new core is a new tarball, a new version, and a change in the site's repository.
+- The core takes three new, optional dependencies from the runtime: `modelId` (by default `claude-sonnet-5-5`), `spending` (asked before each model call, told each call's cost after it) and, for a retro, `onProgress`. The CLI passes only what it passes today, so its behaviour does not change.
+- The price of each model the core can be capped for is a table in the core, beside the model's name, so a call's cost is worked out in one place.
+
+## Alternatives
+
+- **Put the Worker in this repository:** the published data set and the page are in the site's repository, so the site would still need a change, and the data set would be kept twice.
+- **Move the site into this repository:** one change, but it merges two projects with their own checks, deploys and history; hard to undo for one feature.
+- **Publish to the npm registry or GitHub Packages:** an account and a token for the owner, and a public package nobody else needs.
+- **Attach the tarball to a GitHub release from a workflow on a tag:** release automation `GITHUB.md` asks to wait for; it can replace the hand copy later without changing the tarball.
+- **Copy the core's source into the site:** two copies that drift, and the site's checks would lint code it does not own.
+- **A git dependency on this repository:** npm cannot install one workspace package out of a repository.
+- **Check spending in the Worker's `fetch`, around the SDK:** it works without the core, but a refusal would reach the core as a failed call; in the core it is one typed failure, tested here with recorded replies, and the CLI could use it too.
+
+## Consequences
+
+- A change to the core reaches the site only when the owner packs it and the site takes the new tarball; the site's tests run against the exact bytes it ships.
+- The tarball holds built JavaScript, so the site's bundler and its Workers test runner need no TypeScript from `node_modules`.
+- The core's default model stays `claude-sonnet-5-5`; ADR 0003 still holds for the CLI, and the site names its own model in its configuration.
+- The core's price table must change when Anthropic's prices do; a capped call with a model not in it is refused before any request.
+
+## What enforces it
+
+The acceptance tests of `docs/specs/live-questions.md`: AC94 and AC95 for the tarball, AC88 and AC89 for the model, AC90 to AC92 for spending, AC93 for a retro's progress.
+The site's change, which checks the tarball's digest as it checks the data set's.

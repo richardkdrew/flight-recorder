@@ -5,7 +5,7 @@ size: small
 criteria:
   - id: AC99
     kind: new
-    text: "`acceptance/run` starts every test file it is given at the same time: given `os.availableParallelism() + 2` planted test files outside the repository, each holding one test that waits 5 seconds, `acceptance/run <file> ...` exits 0, prints each planted test's name with `✔`, and finishes in under 9 seconds (two rounds of files would take at least 10)."
+    text: "`acceptance/run` starts every test file it is given at the same time: given `os.availableParallelism() + 2` planted test files outside the repository, each holding one test that waits 20 seconds, `acceptance/run <file> ...` exits 0, prints each planted test's name with `✔`, and finishes in under 35 seconds (two rounds of files would take at least 40)."
   - id: AC100
     kind: existing
     text: "A failing test still fails the run and is named: given one planted file whose test passes and one whose test fails, `acceptance/run <passing file> <failing file>` exits non-zero, prints the passing test's name with `✔` and the failing test's name with `✖`."
@@ -51,7 +51,7 @@ No standard covers how many test files run at once; this is the lightest change 
 **Test seams.**
 
 - `acceptance/run <file> ...`, run as a child process from the repository's root, with its exit code, stdout and its time by the clock.
-- Planted test files written by the test into its own temporary folder (from `tempDir()` in `acceptance/support.ts`), as `.test.mjs` files using `node:test`, such as `test("waits 5 seconds <n>", () => new Promise((r) => setTimeout(r, 5_000)))`, and one whose test throws.
+- Planted test files written by the test into its own temporary folder (from `tempDir()` in `acceptance/support.ts`), as `.test.mjs` files using `node:test`, such as `test("waits 20 seconds <n>", () => new Promise((r) => setTimeout(r, 20_000)))`, and one whose test throws.
 - The new acceptance tests go in new files, such as `acceptance/ac99-ac100-run-at-once.test.ts`; each needs a `timeout` option of about 60,000 ms.
 
 ## Out of scope

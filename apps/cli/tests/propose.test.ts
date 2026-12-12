@@ -229,11 +229,23 @@ describe("the proposal's call", () => {
         }),
       ],
     ],
-    ["the retro's reply is not in the expected form", [finalReply("prose")]],
   ])("is not made when %s", async (_, replies) => {
     const { result, requests } = await run([...replies, finalReply(GOOD)]);
     expect(requests).toHaveLength(1);
     expect(result.proposal).toBeNull();
+  });
+
+  test("is not made when the retro's reply is not in the expected form, after the retro is asked once more", async () => {
+    const { result, requests } = await run([
+      finalReply("prose"),
+      finalReply("prose"),
+      finalReply(GOOD),
+    ]);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toEqual(requests[0]);
+    expect(result.proposal).toBeNull();
+    expect(!result.retro.ok && result.retro.error.kind).toBe("bad_reply");
+    expect(result.retroFirstAttempt).toMatchObject({ outcome: "bad_reply" });
   });
 
   test("is not made when fewer than 2 changes are covered", async () => {

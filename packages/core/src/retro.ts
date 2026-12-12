@@ -531,23 +531,19 @@ export async function retroWithData(
     otherNotes: notes.filter((n) => noteOwners.get(n.id) === null).map(toNote),
   };
 
-  const fail = (
-    error: DistributiveOmit<RetroFailure, keyof RetroFacts | "record">,
-    record: RetroRecord | null,
-  ): RetroResult => ({
-    ok: false,
-    error: { ...facts, ...error, record },
-  });
-
   if (covered.length < 2) {
     return {
-      ok: true,
-      value: {
-        ...facts,
-        kind: "not_enough_data",
-        needs: `causes need at least 2 accepted changes, and this range has ${String(covered.length)}`,
-        record: null,
+      result: {
+        ok: true,
+        value: {
+          ...facts,
+          kind: "not_enough_data",
+          needs: `causes need at least 2 accepted changes, and this range has ${String(covered.length)}`,
+          record: null,
+        },
       },
+      sent: null,
+      firstAttempt: null,
     };
   }
 
@@ -570,7 +566,14 @@ export async function retroWithData(
   const json = JSON.stringify(data);
   const bytes = encoder.encode(json).length;
   if (bytes > RETRO_DATA_LIMIT_BYTES) {
-    return fail({ kind: "data_too_large", bytes }, null);
+    return {
+      result: {
+        ok: false,
+        error: { ...facts, kind: "data_too_large", bytes, record: null },
+      },
+      sent: null,
+      firstAttempt: null,
+    };
   }
 
   // Which covered change each id in the data belongs to; a note under no change belongs to none.

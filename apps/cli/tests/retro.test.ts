@@ -320,7 +320,7 @@ describe("the change sections", () => {
 });
 
 describe("the model call", () => {
-  test("is one request, with the retro prompt, no tools, the output cap and the data inside <retro>", async () => {
+  test("is one request, with the retro prompt, only the answer tool, the output cap and the data inside <retro>", async () => {
     const { result, requests } = await run(TWO, [
       finalReply({ kind: "not_enough_data", needs: "more" }),
       finalReply({ kind: "not_enough_data", needs: "a second call" }),
@@ -329,7 +329,7 @@ describe("the model call", () => {
     const [request] = requests;
     expect(request?.model).toBe(MODEL);
     expect(request?.system).toBe(PROMPT);
-    expect(request?.tools).toEqual([]);
+    expect(request?.tools.map((t) => t.name)).toEqual(["answer"]);
     expect(request).not.toHaveProperty("tool_choice");
     expect(request?.max_tokens).toBe(8192);
     expect(RETRO_OUTPUT_TOKENS).toBe(8192);
@@ -468,14 +468,17 @@ describe("the model call", () => {
       },
     );
 
-    test("flight retro prints the sections, says the reply was not in the expected form, and exits 1", async () => {
+    test("flight retro asks once more, then prints the sections, says the reply was not in the expected form, and exits 1", async () => {
+      const cutOff = atCap(JSON.stringify(reply).slice(0, 60));
       const cut = await flight(
         ["retro", "--log", syntheticLog()],
-        [atCap(JSON.stringify(reply).slice(0, 60))],
+        [cutOff, cutOff, finalReply(reply)],
       );
       expect(cut.code).toBe(1);
-      expect(cut.sent).toHaveLength(1);
+      expect(cut.sent).toHaveLength(2);
+      expect(cut.sent[1]?.body).toEqual(cut.sent[0]?.body);
       expect(cut.sent[0]?.body["max_tokens"]).toBe(RETRO_OUTPUT_TOKENS);
+      expect(cut.stderr.match(/^flight: model=/gm)).toHaveLength(2);
       expect(cut.stdout).toContain("## tide-alerts (tide-tables)");
       expect(cut.stdout).not.toContain("## Causes that repeat");
       expect(cut.stdout).not.toContain("## What went well");
@@ -486,6 +489,25 @@ describe("the model call", () => {
         `tokens_out=${String(RETRO_OUTPUT_TOKENS)} `,
       );
       expect(cut.stderr).toContain("outcome=bad_reply");
+    });
+
+    test("flight retro prints the retro and exits 0 when the reply it asks for once more passes, after both record lines", async () => {
+      const passing = finalReply({
+        kind: "not_enough_data",
+        needs: "more changes",
+      });
+      const retried = await flight(
+        ["retro", "--log", syntheticLog()],
+        [atCap(JSON.stringify(reply).slice(0, 60)), passing, passing],
+      );
+      expect(retried.code).toBe(0);
+      expect(retried.sent).toHaveLength(2);
+      expect(retried.stdout).toContain("more changes");
+      const lines = retried.stderr.match(/^flight: model=.*$/gm) ?? [];
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toContain("outcome=bad_reply");
+      expect(lines[1]).toContain("outcome=not_enough_data");
+      expect(retried.stderr).not.toContain("not in the expected form");
     });
   });
 });

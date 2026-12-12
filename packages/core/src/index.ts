@@ -28,7 +28,12 @@ export type { ModelRequest, ModelRunner, RunnableTool } from "./model.ts";
 export { ANSWER_TOOL, Reply, REPLY_JSON_SCHEMA } from "./reply.ts";
 export type { LogReader, SqlValue } from "./log.ts";
 export type { Result } from "./result.ts";
-export { isDay, retro, RETRO_REPLY_JSON_SCHEMA } from "./retro.ts";
+export {
+  isDay,
+  retro,
+  RETRO_REPLY_JSON_SCHEMA,
+  retroWithData,
+} from "./retro.ts";
 export type {
   RetroCause,
   RetroChange,
@@ -41,6 +46,7 @@ export type {
   RetroOutcome,
   RetroRecord,
   RetroResult,
+  RetroRun,
 } from "./retro.ts";
 export { renderRetro } from "./retro-markdown.ts";
 export { propose } from "./propose.ts";

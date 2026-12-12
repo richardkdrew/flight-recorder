@@ -1,6 +1,6 @@
 ---
 title: The retro counts from code
-status: draft
+status: approved
 size: full
 criteria:
   - id: AC75

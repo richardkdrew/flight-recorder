@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { runCli } from "../apps/cli/src/cli.ts";
+import { assertTook, stopwatch, type Timing } from "../apps/cli/tests/timing.ts";
 import { EVENTS, type Event } from "./fixtures/events.ts";
 import type { Reply } from "./fixtures/replies.ts";
 
@@ -191,7 +192,11 @@ export function envFor(home: string, xdgStateHome?: string): Record<string, stri
   return env;
 }
 
-export type Run = { code: number; stdout: string; stderr: string; requests: Request[]; seconds: number };
+// The run's timing and its check: `stopwatch()` and `assertTook(run, { atLeast?, under })` live in
+// apps/cli/tests/timing.ts, outside acceptance/, and the tests take them from here.
+export { assertTook, stopwatch, type Timing };
+
+export type Run = { code: number; stdout: string; stderr: string; requests: Request[] } & Timing;
 
 /** Runs `flight` through runCli with a replay of `replies` as the model. */
 export async function flight(
@@ -203,10 +208,13 @@ export async function flight(
   const stderr = collector();
   const deps: Record<string, unknown> = { env: options.env, stdout, stderr, fetch: model.fetch };
   if (options.limits) deps.limits = options.limits;
-  const started = performance.now();
-  const code = await runCli(argv, deps as never);
-  const seconds = (performance.now() - started) / 1000;
-  return { code, stdout: stdout.text, stderr: stderr.text, requests: model.requests, seconds };
+  const watch = stopwatch();
+  try {
+    const code = await runCli(argv, deps as never);
+    return { code, stdout: stdout.text, stderr: stderr.text, requests: model.requests, ...watch.stop() };
+  } finally {
+    watch.stop();
+  }
 }
 
 /** A log of its own and an environment whose default log path is empty. */

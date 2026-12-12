@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 
 import { exportSetup, exportTo, showE } from "./export-support.ts";
-import { lines, sha256 } from "./support.ts";
+import { assertTook, lines, sha256 } from "./support.ts";
 
 const STOPPED = "stopped: could not read the pull requests: ";
 
@@ -23,6 +23,6 @@ test(`AC40 when gh runs for more than 60 seconds it is stopped: '${STOPPED}' and
   const line = lines(run.stderr).find((l) => l.includes(STOPPED));
   assert.ok(line, `stderr should say "${STOPPED}" and why\n${showE(run)}`);
   assert.ok(line.slice(line.indexOf(STOPPED)).trim().length > STOPPED.trim().length, `stderr should say why: ${line}`);
-  assert.ok(run.seconds >= 58 && run.seconds < 100, `gh was stopped after ${run.seconds.toFixed(1)} seconds, not about 60`);
+  assertTook(run, { atLeast: 58, under: 100 });
   assert.equal(sha256(out), before, "the file already at <file> changed");
 });

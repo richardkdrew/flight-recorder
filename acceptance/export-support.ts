@@ -9,7 +9,7 @@ import { join, relative } from "node:path";
 import { runCli } from "../apps/cli/src/cli.ts";
 import type { Event } from "./fixtures/events.ts";
 import { EXPORT_EVENTS, GH_PULL_REQUESTS } from "./fixtures/export.ts";
-import { makeLog, tempDir } from "./support.ts";
+import { makeLog, stopwatch, tempDir } from "./support.ts";
 
 /** What `gh` does in the fake runner: exits with a code and output, is not found, or never ends until aborted. */
 export type Gh =
@@ -29,6 +29,7 @@ export type ExportRun = {
   readonly runs: RunCall[];
   readonly fetches: string[];
   readonly seconds: number;
+  readonly awakeSeconds: number;
 };
 
 function collector() {
@@ -95,10 +96,13 @@ export async function flightExport(argv: string[], options: { env: Record<string
       return gh;
     },
   };
-  const started = performance.now();
-  const code = await runCli(argv, deps as never);
-  const seconds = (performance.now() - started) / 1000;
-  return { code, stdout: stdout.text, stderr: stderr.text, runs, fetches, seconds };
+  const watch = stopwatch();
+  try {
+    const code = await runCli(argv, deps as never);
+    return { code, stdout: stdout.text, stderr: stderr.text, runs, fetches, ...watch.stop() };
+  } finally {
+    watch.stop();
+  }
 }
 
 /** A log of `events` in a folder of its own, an environment with no API key, and a path for the export. */

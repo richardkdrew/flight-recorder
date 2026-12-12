@@ -95,7 +95,7 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
 - **`packages/core`:** the agent: its tools, its prompts (as files), the citation check, the "not enough data" rule and the limits.
   It reaches data only through a small interface for read-only queries, so it never knows whether the data is a local SQLite file or D1, and the model only through a tool runner the runtime passes in.
   The queries are the core's own fixed SQL, which runs on SQLite and on D1 alike.
-  After each release, `make pack-core`, on the release's commit, packs it, built to JavaScript with `tsc` and with its prompts, as `dist/core/flight-core-<version>.tgz`, named after the release's tag, and the owner attaches that tarball to the GitHub release; the site installs it from the release's download URL, checked by its lockfile, and that is the only way the core leaves this repository (ADR 0012).
+  On each published release, the release workflow checks out the release's tag and runs `make pack-core`, which packs the core, built to JavaScript with `tsc` and with its prompts, as `dist/core/flight-core-<version>.tgz`, named after the tag, and attaches that tarball to the GitHub release, with no step by hand; the site installs it from the release's download URL, checked by its lockfile, and that is the only way the core leaves this repository (ADR 0012).
 - **`apps/cli`:** the `flight` command (`flight ask`, `flight retro`, `flight propose`, `flight seed`, `flight export`, `flight prepare`), over a read-only `node:sqlite` connection (ADR 0002) and the Anthropic SDK's tool runner; `flight propose` opens its issue, and `flight export` reads Flight Recorder's pull requests, through the owner's `gh` login.
   `flight prepare` reads a published data set file into an in-memory database instead of the log (ADR 0010).
 - **`data/synthetic/events.jsonl`:** the synthetic data set, one event per line in the format of orc's own export; `flight seed <file>` writes it into a new log, and the tests and the README's first steps use it.
@@ -108,6 +108,7 @@ Node 26 runs the CLI's TypeScript directly; `make setup` installs, `make check` 
 The CLI is never deployed; it runs only on the owner's Mac.
 The checks run on GitHub Actions (`.github/workflows/ci.yml`), on every pull request and every push to `main`, in four jobs whose names orc reads as the checks: `make check`, `acceptance/run`, `make build` and `acceptance/smoke` (`orc-project.toml`: `checks = "ci"`).
 Renaming a job makes every change fail its checks, since orc counts a missing job as failed; the preview the owner tries is still `make build` on the Mac.
+A second workflow, `.github/workflows/release.yml`, runs only when a release is published, which `orc release` does with the owner's login, and attaches the core's tarball to it (ADR 0012); it is not one of the checks.
 
 ## What must always hold
 
@@ -190,7 +191,7 @@ The look comes from an established, well-maintained design system, not from agen
 The live part keeps spending capped, whoever visits:
   - answers to the suggested questions, and the retro, are worked out once and served as they are;
   - live questions go through Cloudflare's AI Gateway, which caches repeats and logs spending;
-  - each visitor may ask at most 10 live questions or retros an hour, Turnstile keeps bots out, and live answers stop for the day once 1 US dollar is spent, leaving the prepared ones, and the page says so;
+  - each visitor may ask at most 10 live questions or retros an hour, Turnstile keeps bots out, and live answers stop for the day once 5 US dollars are spent, leaving the prepared ones, and the page says so;
   - the site's Anthropic key sits in its own workspace, `flight-recorder-site`, with a monthly spend limit of 35 US dollars, as a backstop if the code's cap fails.
 - A visitor's question is untrusted like everything else, and the site has no write tools and only published data, so the worst case is an answer outside scope.
 
@@ -204,12 +205,12 @@ It deploys from its own repository through GitHub Actions, as the factory's depl
 4. **The curated export** of Flight Recorder's own deliveries, which the owner approves.
 5. **The site:** the concept pages, the stories and the timeline, static, on Cloudflare, on the exported data.
 6. **Prepared answers:** `flight prepare` writes the suggested questions' answers and the retro from the published data set, which the owner checks; the site's own change stores and shows the file.
-7. **Live questions,** in two changes (ADR 0012): first, here, the core packed as a tarball on each release for the site's Worker, taking its model, a spending ledger and a retro's progress from the runtime; then, in the site's repository, `ask` and the retro on the site, with the spending caps.
+7. **Live questions,** in two changes (ADR 0012): first, here, the core packed as a tarball and attached to each release by a workflow, for the site's Worker, taking its model, a spending ledger and a retro's progress from the runtime; then, in the site's repository, `ask` and the retro on the site, with the spending caps.
 
 ## Decided
 
 - Stack: TypeScript, so the CLI and the Worker share the core.
-- Models: `claude-sonnet-5-5` for the CLI; `claude-haiku-5-5` for the site's live questions, with a daily cap of 1 US dollar and a 35-dollar monthly limit on its Anthropic workspace; the prepared answers come from the CLI's model.
+- Models: `claude-sonnet-5-5` for the CLI; `claude-haiku-5-5` for the site's live questions, with a daily cap of 5 US dollars and a 35-dollar monthly limit on its Anthropic workspace; the prepared answers come from the CLI's model.
 - Hosting cost: Cloudflare's Workers Paid plan, 5 US dollars a month, from the live-questions change, so the agent can run on the Worker.
 - The site's look: Astro Starlight's design, with only its theme settings changed; a framework is heavier than `UI.md`'s default, and it is chosen so no one designs pages by hand.
 - No separate telemetry service: the factory's SQLite log is enough.

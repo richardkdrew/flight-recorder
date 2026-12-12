@@ -130,6 +130,7 @@ The repository follows the owner's `AGENT-APPS.md` and `TYPESCRIPT.md` standards
 
 - `make check` runs the tests, which never call a live model.
   They use recorded replies to check the tools, the citation check, the "not enough data" rule, the limits, the schema for replies, and the injection guards.
+- The acceptance tests that wait out a real timeout check a run's time with `assertTook` (`acceptance/support.ts`): not too early by the clock, and not too late by its awake time, in which a pause of the whole process, such as the Mac sleeping, counts at most a second.
 - `make eval` (from a later change) runs the live model against the published data set and prints a score for each kind of case beside the last run's: known answers, questions it should decline, citations that must match rows, and injection attempts.
   It never blocks a change.
 - `make record` records the replies the tests use again, and notes the model they came from and when.

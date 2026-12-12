@@ -1,4 +1,5 @@
-// AC12: with 2 or more changes covered, `flight retro` sends exactly one request, offering no tools; when the
+// AC12: with 2 or more changes covered, `flight retro` sends exactly one request (offering only the `answer` tool,
+// as AC78 now has it, in place of "offering no tools"); when the
 // reply passes the citation check the output ends with `## Causes that repeat` (only causes whose ids belong
 // to 2 or more covered changes, each with `(<n> changes, <m> events)` as the code counts them and every id it
 // cites, ordered by n then m, largest first), then `## What went well`, each item with its ids; exit 0.
@@ -14,7 +15,7 @@ import {
   WENT_WELL,
   changeHeadings,
   listItems,
-  offersNoTools,
+  assertOffersOnlyTheAnswerTool,
   retro,
   retroSetup,
   sectionOf,
@@ -72,11 +73,11 @@ async function causesRetro(): Promise<Run> {
   return run;
 }
 
-test("AC12 a retro of 2 or more changes sends exactly one request to the model, offering no tools, and exits 0", async () => {
+test("AC12 a retro of 2 or more changes sends exactly one request to the model, offering only the answer tool (AC78), and exits 0", async () => {
   const run = await causesRetro();
   assert.equal(run.code, 0, show(run));
   assert.equal(run.requests.length, 1, `the retro should send exactly one request\n${show(run)}`);
-  assert.ok(offersNoTools(run.requests[0]!), `the request offers tools: ${JSON.stringify((JSON.parse(run.requests[0]!.body) as { tools?: unknown }).tools)}`);
+  assertOffersOnlyTheAnswerTool(run.requests[0]!);
 });
 
 test("AC12 the output ends with '## Causes that repeat' and then '## What went well', after the changes and other notes", async () => {

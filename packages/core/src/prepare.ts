@@ -17,7 +17,7 @@ import type { ModelRunner } from "./model.ts";
 import { sha256 } from "./prompt.ts";
 import type { Result } from "./result.ts";
 import {
-  retro,
+  retroWithData,
   type RetroCause,
   type RetroFacts,
   type RetroFailure,
@@ -144,7 +144,7 @@ SELECT c.value AS id,
 const AnchorRow = z.object({ id: z.string(), event: z.string().nullable() });
 
 /**
- * The failures a step is tried once more for (AC54, as the owner corrected it): an answer withheld by the citation
+ * The failures a question is tried once more for (AC54, as the owner corrected it): an answer withheld by the citation
  * check, or a reply not in the expected form. A model's next reply may pass; the cap, the timeout, a failed call
  * and Ctrl-C would only fail again or are the owner's.
  */
@@ -208,24 +208,19 @@ export async function prepareAnswers(
     outcomes.push({ question, outcome: result.value });
   }
 
-  // The retro's reply comes as its `answer` tool's first call, as a question's does, so a draft followed by a
-  // corrected reply in one text cannot reach the parser; `flight retro` and `flight propose` still offer no tools.
-  const retroResult = await withOneRetry(
-    () =>
-      retro(
-        {
-          log: deps.log,
-          model: deps.model,
-          prompt: deps.retroPrompt,
-          clock: deps.clock,
-          signal: deps.signal,
-          limits: deps.limits,
-        },
-        { answerTool: true },
-      ),
-    (failure) => failure.record,
-    records,
-  );
+  // `retroWithData()` asks once more itself (ADR 0011), as for `flight retro` and `flight propose`, so the retro is
+  // not wrapped in `withOneRetry()` here and is never tried more than twice (AC81); a failed first attempt's
+  // record goes before the retry's.
+  const retroRun = await retroWithData({
+    log: deps.log,
+    model: deps.model,
+    prompt: deps.retroPrompt,
+    clock: deps.clock,
+    signal: deps.signal,
+    limits: deps.limits,
+  });
+  if (retroRun.firstAttempt) records.push(retroRun.firstAttempt);
+  const retroResult = retroRun.result;
   if (!retroResult.ok) {
     return {
       ok: false,

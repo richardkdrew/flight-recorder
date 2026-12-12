@@ -73,6 +73,8 @@ export type ProposalResult = Result<ProposalOutcome, ProposalFailure>;
 export interface ProposeResult {
   /** The retro, exactly as `retro()` returns it. */
   readonly retro: RetroResult;
+  /** The record of the retro's first attempt when it was asked once more (ADR 0011); else null. */
+  readonly retroFirstAttempt: RetroRecord | null;
   /** The proposal's call, or null when none was made because the retro printed no cause. */
   readonly proposal: ProposalResult | null;
 }
@@ -159,17 +161,17 @@ export async function propose(
   deps: ProposeDeps,
   options: RetroOptions = {},
 ): Promise<ProposeResult> {
-  const { result, sent } = await retroWithData(deps, options);
+  const { result, sent, firstAttempt } = await retroWithData(deps, options);
   if (
     !result.ok ||
     result.value.kind !== "retro" ||
     result.value.causes.length === 0 ||
     sent === null
   ) {
-    return { retro: result, proposal: null };
+    return { retro: result, retroFirstAttempt: firstAttempt, proposal: null };
   }
   const proposal = await draft(deps, result.value, result.value.causes, sent);
-  return { retro: result, proposal };
+  return { retro: result, retroFirstAttempt: firstAttempt, proposal };
 }
 
 async function draft(

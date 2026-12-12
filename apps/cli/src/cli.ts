@@ -27,7 +27,7 @@ import {
   renderProposal,
   renderProposalNeeds,
   renderRetro,
-  retro,
+  retroWithData,
   RETRO_DATA_LIMIT_BYTES,
   RETRO_PROMPT_URL,
   sortKeys,
@@ -334,7 +334,7 @@ async function runRetro(
   since: string | undefined,
   deps: CliDeps,
 ): Promise<number> {
-  const result = await retro(
+  const run = await retroWithData(
     {
       log,
       model: anthropicRunner(apiKey, deps.fetch),
@@ -345,12 +345,20 @@ async function runRetro(
     },
     { since },
   );
-  return printRetro(result, deps);
+  return printRetro(run.result, run.firstAttempt, deps);
 }
 
-/** Prints the retro and its stderr lines, and returns the exit code `flight retro` gives it. */
-function printRetro(result: RetroResult, deps: CliDeps): number {
+/**
+ * Prints the retro and its stderr lines, and returns the exit code `flight retro` gives it: the first attempt's
+ * record line when the retro was asked once more, then the failure line when it failed, then its own record line.
+ */
+function printRetro(
+  result: RetroResult,
+  firstAttempt: RetroRecord | null,
+  deps: CliDeps,
+): number {
   deps.stdout.write(renderRetro(result));
+  if (firstAttempt) deps.stderr.write(recordLine(firstAttempt));
   const record = result.ok ? result.value.record : result.error.record;
   if (!result.ok) deps.stderr.write(`${retroFailureLine(result.error)}\n`);
   if (record) deps.stderr.write(recordLine(record));
@@ -384,7 +392,7 @@ async function proposeCommand(
       },
       { since },
     );
-    const code = printRetro(result.retro, deps);
+    const code = printRetro(result.retro, result.retroFirstAttempt, deps);
     const { proposal } = result;
     if (proposal === null) {
       // The retro printed no cause: say so when it printed the section, and end as flight retro does.

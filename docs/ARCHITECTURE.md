@@ -73,7 +73,7 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
 
 - Its tools only read: `describe_log`, `list_deliveries`, `read_delivery`, `find_events` and `delivery_facts`, each made of fixed queries with parameters.
   No tool takes SQL from the model.
-- `delivery_facts` gives each delivery's counts and waiting times with the event ids behind them, worked out by the same code as a retro's change sections, so the model never counts events and the two always agree.
+- `delivery_facts` gives each delivery's counts and waiting times with the event ids behind them, worked out by the same code as a retro's change sections, so the model never counts events and the two always agree; a retro's model receives the same facts for each change it covers.
 - Every tool's result has a size cap and says when it was cut, and every question has a cap on model calls and a timeout, and says so plainly when it hits one.
 - Its final reply is a call of a sixth tool, `answer`, whose input schema is the reply's form: an answer with the ids it cites, or "not enough data yet" with what it would need.
   The core takes that call as the reply and stops the loop, so the runner never runs it; a final message with no tool call is read as the reply's JSON instead. The core's own schema checks the reply either way, and a reply that fails it is rejected.
@@ -83,7 +83,9 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
   The runtime passes the runner into the core, which steps it one model call at a time, so the core counts the calls, applies the timeout and records which ids each tool returned.
   The core does not import the SDK itself, because the SDK's types bring in Node's (ADR 0001).
 - The CLI uses `claude-sonnet-5-5`.
-- A retro is the exception (ADR 0004): the code builds each change's section from fixed queries, and the model, in one call with no tools, writes only the causes that repeat and what went well over the events the code chose; the core checks their citations and counts them. `flight prepare`'s retro alone offers it one tool, `answer`, whose input is that reply (ADR 0010).
+- A retro is the exception (ADR 0004): the code builds each change's section from fixed queries, and the model, in one call, writes only the causes that repeat and what went well over the events the code chose and each change's delivery facts, from which it takes every number; the core checks their citations and counts them.
+  Its one tool is `answer`, whose input is that reply, and a reply withheld or not in the expected form is asked for once more, with every check (ADR 0011).
+  A verdict orc records beside a decision shares the decision's row in the change's table.
 - A proposal (ADR 0007) is one more call with no tools after a retro, over the causes it printed and the events they cite; the core checks that it cites only ids those causes cite and holds no covered change's name, no project in the log, no filesystem path and no email address, and the CLI opens it as an issue only when the owner confirms.
 
 ## Parts

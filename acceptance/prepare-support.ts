@@ -235,14 +235,19 @@ export async function askFailureLine(
   return failureLineOf(run.stderr);
 }
 
-/** The line `flight retro` prints for its failure, on a log of the same events with the same reply. */
+/**
+ * The line `flight retro` prints for its failure, on a log of the same events with the same reply. Since `flight
+ * retro` sends a withheld reply or one not in the expected form once more (AC79, docs/specs/retro-facts.md), the
+ * replies are served twice, so its retry fails as its first request did; a failure that is not retried uses one.
+ */
 export async function retroFailureLine(
   lines: readonly PublishedLine[],
   replies: readonly Reply[],
   limits?: Record<string, number>,
 ): Promise<string> {
   const { log, env } = logOf(lines);
-  const run = await flight(["retro", "--log", log], limits ? { env, replies, limits } : { env, replies });
+  const served = [...replies, ...replies];
+  const run = await flight(["retro", "--log", log], limits ? { env, replies: served, limits } : { env, replies: served });
   assert.notEqual(run.code, 0, `the comparison flight retro should fail\n${run.stderr}`);
   return failureLineOf(run.stderr);
 }

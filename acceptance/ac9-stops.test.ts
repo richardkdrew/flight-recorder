@@ -1,6 +1,10 @@
 // AC9: each change's section has a `Stop | Event | Your answer | Event | Waited` table, one row per
 // decision (but `merged`) or verdict of its delivery, in time order: the stop is the latest escalation since
 // the previous answer, or else the last command before the answer; Waited is whole minutes from the stop.
+//
+// AC77 (docs/specs/retro-facts.md) replaces AC9: a verdict at the same time as the decision before it, with nothing
+// between, shares that decision's row. No verdict in the detail log is, so every row here still holds under AC77:
+// plain-change's `problems` comes the day after its decision. ac77-decision-and-verdict.test.ts tests the new rows.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

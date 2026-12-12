@@ -128,6 +128,38 @@ export function offersNoTools(request: Request): boolean {
   return tools === undefined || (Array.isArray(tools) && tools.length === 0);
 }
 
+/** The tools the request offers the model, as sent; none when it sends no `tools`. */
+export function toolsOf(request: Request): Record<string, unknown>[] {
+  const tools = body(request).tools;
+  return Array.isArray(tools) ? (tools as Record<string, unknown>[]) : [];
+}
+
+/**
+ * Fails the test unless the request offers exactly one tool, named `answer`, whose `input_schema` requires
+ * `kind` with the values `retro` and `not_enough_data`, and sends no `tool_choice` (AC78).
+ */
+export function assertOffersOnlyTheAnswerTool(request: Request, what = "the retro's request"): void {
+  const tools = toolsOf(request);
+  const names = tools.map((t) => String(t.name));
+  assert.deepEqual(names, ["answer"], `${what} should offer exactly one tool, answer, not [${names.join(", ")}]`);
+  const schema = (tools[0]!.input_schema ?? {}) as { required?: unknown; properties?: Record<string, { enum?: unknown }> };
+  assert.ok(Array.isArray(schema.required) && schema.required.includes("kind"), `the answer tool's input_schema should require kind: ${JSON.stringify(schema)}`);
+  const values = schema.properties?.kind?.enum;
+  assert.ok(Array.isArray(values), `the answer tool's kind should list its values: ${JSON.stringify(schema)}`);
+  assert.deepEqual([...(values as unknown[])].map(String).sort(), ["not_enough_data", "retro"], `the answer tool's kind values`);
+  assert.ok(!("tool_choice" in body(request)), `${what} sends tool_choice: ${JSON.stringify(body(request).tool_choice)}`);
+}
+
+/** Stderr's `flight: model=` lines, in order. */
+export function recordLines(stderr: string): string[] {
+  return stderr.split(/\r?\n/).filter((l) => l.startsWith("flight: model="));
+}
+
+/** Stderr's lines that are neither blank nor a `flight: model=` line, in order. */
+export function otherStderrLines(stderr: string): string[] {
+  return stderr.split(/\r?\n/).filter((l) => l.trim() !== "" && !l.startsWith("flight: model="));
+}
+
 /** The text of the request's user messages. */
 export function userText(request: Request): string {
   const messages = body(request).messages;

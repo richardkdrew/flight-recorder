@@ -73,3 +73,25 @@ export function retroReply(causes: readonly RetroItem[], wentWell: readonly Retr
 export function rawText(text: string): Reply {
   return { kind: "body", body: message([{ type: "text", text }], "end_turn") };
 }
+
+// The retro's `answer` tool (docs/specs/retro-facts.md, AC78): the reply as the input of a call.
+
+/** A `tool_use` block calling the retro's `answer` tool with `input`. */
+export function answerCall(input: Record<string, unknown>): Record<string, unknown> {
+  return { type: "tool_use", id: `toolu_acceptance_${next()}`, name: "answer", input };
+}
+
+/** A reply whose message holds `content` as it is: text blocks, `answer` calls, in any order. */
+export function contentReply(content: readonly Record<string, unknown>[], stopReason = "tool_use"): Reply {
+  return { kind: "body", body: message([...content], stopReason) };
+}
+
+/** A retro's reply as one call of its `answer` tool, with no text. */
+export function retroAnswer(causes: readonly RetroItem[], wentWell: readonly RetroItem[]): Reply {
+  return contentReply([answerCall({ kind: "retro", causes, went_well: wentWell })]);
+}
+
+/** A retro's not_enough_data reply as one call of its `answer` tool. */
+export function notEnoughDataAnswer(needs: string): Reply {
+  return contentReply([answerCall({ kind: "not_enough_data", needs })]);
+}

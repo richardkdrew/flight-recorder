@@ -189,13 +189,19 @@ describe.each(retroCases)("$name", ({ recording }) => {
     expectRetroOutcome(recording.outcome, await replayRetro(recording));
   });
 
-  test("sends one request, with the retro prompt, no tools and the retro's output cap", async () => {
+  test("sends one request, with the retro prompt, only the answer tool and the retro's output cap", async () => {
     const run = await replayRetro(recording);
     expect(run.sent).toHaveLength(1);
     const body = run.sent[0]?.body;
     expect(body?.["model"]).toBe(recording.model);
     expect(body?.["system"]).toBe(RETRO_PROMPT);
-    expect(body?.["tools"] ?? []).toEqual([]);
+    const tools = body?.["tools"];
+    expect(
+      Array.isArray(tools)
+        ? tools.map((t: { name?: unknown }) => t.name)
+        : tools,
+    ).toEqual(["answer"]);
+    expect(body).not.toHaveProperty("tool_choice");
     expect(body?.["max_tokens"]).toBe(RETRO_OUTPUT_TOKENS);
   });
 });

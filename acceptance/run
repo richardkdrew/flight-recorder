@@ -19,4 +19,8 @@ if [ ! -f node_modules/.package-lock.json ] || [ package-lock.json -nt node_modu
 fi
 
 # Each test has 90 seconds unless it sets its own limit; none waits more than 200 seconds.
-exec ${run[@]+"${run[@]}"} node --test --test-reporter=spec --test-timeout=90000 "$here"/*.test.ts
+# Runs the test files given, or every acceptance/*.test.ts file when none is given.
+# Every file starts at once (the concurrency is the number of files), so the files that
+# wait out a real limit wait together, not in turns, wherever they sit in the sorted list.
+[ "$#" -eq 0 ] && set -- "$here"/*.test.ts
+exec ${run[@]+"${run[@]}"} node --test --test-reporter=spec --test-concurrency="$#" --test-timeout=90000 "$@"

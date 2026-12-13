@@ -1,6 +1,6 @@
 ---
 title: The .npmrc note
-status: draft
+status: approved
 size: small
 criteria:
   - id: AC103

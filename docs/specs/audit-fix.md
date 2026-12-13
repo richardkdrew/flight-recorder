@@ -1,6 +1,6 @@
 ---
 title: Audit fix
-status: approved
+status: draft
 size: small
 criteria:
   - id: AC101

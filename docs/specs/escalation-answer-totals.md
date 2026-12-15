@@ -11,7 +11,7 @@ criteria:
     text: "In the instructions `flight prepare` sends with each question, the entry under \"What did the factory escalate for, and how did the owner answer?\" holds the sentence `Take how many escalations the owner gave each answer, and how many they answered in all, from escalation_answers as it is: only the owner's first answer after an escalation counts, and a later answer to the same escalation is not another answer to it.`"
   - id: AC113
     kind: existing
-    text: "On the log of AC60, `delivery_facts` with `{}` returns the same result, byte for byte, as before this change with only `escalation_answers` added just after `escalation_kinds`. This replaces AC83's first test and AC110's first test, which read the same fixture."
+    text: "On the log of AC60, `delivery_facts` with `{}` returns the same result, byte for byte, as before this change with only `escalation_answers` added just after `escalation_kinds`. This replaces AC83's first test and AC110's first test, which read the same fixture, and AC97, whose only check beyond AC110's second test is the exact `ask()` system text that AC112's sentence changes."
 questions: []
 ---
 
@@ -58,6 +58,8 @@ The tool's description in `tools.ts` stays as it is, so the recorded cases still
 
 - `acceptance/fixtures/counted-facts-before.json`: the current result with `escalation_answers` added just after `escalation_kinds`, so AC83's and AC110's first tests still hold the rest byte for byte.
 - `acceptance/ac83-facts-unchanged.test.ts` and `acceptance/ac110-facts-and-recordings-unchanged.test.ts`: only their first tests' names and comments, if the test agent updates them to say what the fixture now holds.
+- `acceptance/ac97-recorded-cases-unchanged.test.ts` and `acceptance/fixtures/recorded-before.json`: deleted, since AC113 replaces AC97. AC110's second test already checks that every recorded case sends the same requests and returns the same results as before, apart from an `ask()` request's `system` text and an `ask()` result's `promptHash`; AC97 adds only a check of the exact `ask()` system text, which fails whenever the instructions in `ask.md` change, as AC112's sentence does. The test agent checks that nothing else reads `recorded-before.json`.
+- `acceptance/recorded-support.ts`: only the comment at its top, which names `acceptance/fixtures/recorded-before.json` and now names AC110's fixture, `acceptance/fixtures/recorded-before-escalation-totals.json`, instead.
 
 This follows `AGENT-APPS.md`: the tool still only reads, is still capped, and every id it returns is still checked.
 No manifest, lock file, CI, lint, type or coverage setting changes; `docs/ARCHITECTURE.md` already says the counts come from code, so it does not change, and nothing here is hard to reverse, so there is no ADR.

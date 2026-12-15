@@ -331,9 +331,7 @@ describe("the cap", () => {
     const log = makeLog([...many, last]);
     const facts = Facts.parse(JSON.parse((await call(log)).text));
     expect(facts.truncated).toBe(true);
-    expect(facts.deliveries.map((d) => d.delivery)).not.toContain(
-      hex32("d39"),
-    );
+    expect(facts.deliveries.map((d) => d.delivery)).not.toContain(hex32("d39"));
     expect(facts.escalation_kinds).toEqual([
       { kind: "rules", escalations: 1, ids: [hex32("e39")] },
     ]);

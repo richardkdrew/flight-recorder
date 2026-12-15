@@ -5,8 +5,19 @@
 
 import * as z from "zod";
 
-import { byDelivery, LOG_EVENT_COLUMNS } from "./delivery-events.ts";
-import { deliveryFacts, idsIn, summarise } from "./delivery-facts.ts";
+import {
+  byDelivery,
+  LOG_EVENT_COLUMNS,
+  type LogEvent,
+} from "./delivery-events.ts";
+import {
+  deliveryFacts,
+  idsIn,
+  keepEscalationIds,
+  summarise,
+  type DeliveryFacts,
+  type FactsSummary,
+} from "./delivery-facts.ts";
 import { BYTE_CAP, DELIVERY_FACTS_BYTE_CAP, ROW_CAP } from "./limits.ts";
 import { projectMatches, projectName, type LogReader } from "./log.ts";
 import { tool, type RunnableTool } from "./model.ts";
@@ -394,6 +405,67 @@ SELECT ${LOG_EVENT_COLUMNS} FROM events
    AND julianday(time) IS NOT NULL
  ORDER BY julianday(time), seq`;
 
+/** The summary as `delivery_facts` returns it, which can leave out some escalation ids. */
+type ShownSummary = FactsSummary & {
+  readonly escalation_ids_left_out?: {
+    readonly count: number;
+    readonly find_events: Readonly<z.infer<typeof FindEventsInput>>;
+  };
+};
+
+/** A time `find_events` takes as `since`, at or before `e`'s, so a call with it returns `e`. */
+function sinceOf(e: LogEvent): string {
+  if (Time.safeParse(e.time).success) return e.time;
+  // A time the log holds in another form: a millisecond earlier, since `ms` is rounded.
+  return new Date(e.ms - 1).toISOString();
+}
+
+/**
+ * The summary as a result can hold it. Only `escalation_kinds`' ids are ever cut: when the summary alone would pass
+ * the cap, it keeps the oldest escalations' ids that fit, in the log's order, and `escalation_ids_left_out` says how
+ * many are not there and the `find_events` call that pages through them, oldest first, from the first one left out.
+ * `find_events` adds each id it returns to `returned`, so every escalation's id can still be cited.
+ */
+function summaryThatFits(
+  summary: FactsSummary,
+  logEvents: readonly LogEvent[],
+  input: z.infer<typeof DeliveryFactsInput>,
+  fits: (summary: object) => boolean,
+): ShownSummary {
+  if (fits(summary)) return summary;
+  const ids = new Set(summary.escalation_kinds.flatMap((k) => k.ids));
+  const escalations = logEvents.filter((e) => ids.has(e.id));
+  const keeping = (kept: number): ShownSummary => {
+    const first = escalations[kept];
+    if (!first) return summary;
+    return {
+      ...keepEscalationIds(
+        summary,
+        new Set(escalations.slice(0, kept).map((e) => e.id)),
+      ),
+      escalation_ids_left_out: {
+        count: escalations.length - kept,
+        find_events: {
+          type: "orc.run.escalated.v1",
+          ...(input.project === undefined ? {} : { project: input.project }),
+          ...(input.delivery === undefined ? {} : { delivery: input.delivery }),
+          since: sinceOf(first),
+        },
+      },
+    };
+  };
+  // Each id kept adds more bytes than the counts it shortens take away, so the most that fit are found by halving.
+  // With none kept the summary may still not fit (`most_build_attempts` is never cut), and then it is that.
+  let lo = 0;
+  let hi = escalations.length;
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (fits(keeping(mid))) lo = mid;
+    else hi = mid;
+  }
+  return keeping(lo);
+}
+
 async function factsOfDeliveries(
   log: LogReader,
   input: z.infer<typeof DeliveryFactsInput>,
@@ -406,20 +478,34 @@ async function factsOfDeliveries(
   const grouped = byDelivery(rows);
   const facts = [...grouped].map(([id, events]) => deliveryFacts(id, events));
   // The order isAfter() gives, across every delivery.
-  const logOrder = [...grouped.values()]
+  const logEvents = [...grouped.values()]
     .flat()
-    .sort((a, b) => a.ms - b.ms || a.seq - b.seq)
-    .map((e) => e.id);
-  const summary = summarise(facts, logOrder);
+    .sort((a, b) => a.ms - b.ms || a.seq - b.seq);
+  const envelope = (
+    summary: object,
+    deliveries: readonly DeliveryFacts[],
+    truncated: boolean,
+  ): object => ({
+    ...summary,
+    deliveries,
+    left_out: facts.length - deliveries.length,
+    truncated,
+  });
+  const summary = summaryThatFits(
+    summarise(
+      facts,
+      logEvents.map((e) => e.id),
+    ),
+    logEvents,
+    input,
+    // With no entry, and `false`, which is longer than `true`.
+    (s) =>
+      bytes(JSON.stringify(envelope(s, [], false))) <= DELIVERY_FACTS_BYTE_CAP,
+  );
   const fitted = fitRows(
     facts,
     false,
-    (deliveries, truncated) => ({
-      ...summary,
-      deliveries,
-      left_out: facts.length - deliveries.length,
-      truncated,
-    }),
+    (deliveries, truncated) => envelope(summary, deliveries, truncated),
     Infinity,
     DELIVERY_FACTS_BYTE_CAP,
   );

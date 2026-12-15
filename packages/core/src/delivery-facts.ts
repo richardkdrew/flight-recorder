@@ -99,6 +99,34 @@ export interface EscalationKind {
   readonly escalations: number;
   /** Oldest first, in the log's order. */
   readonly ids: readonly string[];
+  /** Only when the result had no room for all of `ids`: how many of the newest are not in it. */
+  readonly ids_left_out?: number;
+}
+
+/**
+ * `summary` with only the escalation ids in `kept` in `escalation_kinds`, for a result that has no room for them all.
+ * A kind's `escalations` stays its whole number, and a kind that loses ids says how many with `ids_left_out`.
+ */
+export function keepEscalationIds(
+  summary: FactsSummary,
+  kept: ReadonlySet<string>,
+): FactsSummary {
+  return {
+    ...summary,
+    escalation_kinds: summary.escalation_kinds.map(
+      ({ kind, escalations, ids }) => {
+        const shown = ids.filter((id) => kept.has(id));
+        return shown.length === escalations
+          ? { kind, escalations, ids: shown }
+          : {
+              kind,
+              escalations,
+              ids: shown,
+              ids_left_out: escalations - shown.length,
+            };
+      },
+    ),
+  };
 }
 
 const isSentBackReview = (e: LogEvent): boolean =>

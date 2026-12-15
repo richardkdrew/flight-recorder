@@ -50,7 +50,7 @@ import {
 
 import { clock, loadConfig } from "./config.ts";
 import { openDataSet } from "./data-set.ts";
-import { anthropicRunner } from "./model.ts";
+import { anthropicRunner, hasSignIn } from "./model.ts";
 import { loadDataSet, seed } from "./seed.ts";
 import { openLog } from "./sqlite-log.ts";
 
@@ -263,10 +263,7 @@ async function askCommand(
   const opened = openOrSay(log ?? config.defaultLogPath, deps);
   if (!opened.ok) return 1;
   try {
-    if (config.apiKey === undefined) {
-      deps.stderr.write("flight: ANTHROPIC_API_KEY is not set\n");
-      return 1;
-    }
+    if (!(await hasCredential(config.apiKey, deps))) return 1;
     const result = await ask(question, {
       log: opened.value.reader,
       model: anthropicRunner(config.apiKey, deps.fetch),
@@ -296,6 +293,33 @@ async function askCommand(
   }
 }
 
+/** The line for a model command with neither an API key nor the Anthropic CLI's sign-in (AC106). */
+export const NO_CREDENTIAL_LINE =
+  "flight: ANTHROPIC_API_KEY is not set and there is no Anthropic CLI sign-in; set ANTHROPIC_API_KEY or run ant auth login";
+
+/**
+ * Whether a model command has a credential: the key when it is set, or else the Anthropic CLI's sign-in, which the SDK
+ * then finds on its own. When there is none, or the sign-in cannot be read, it says so on stderr.
+ */
+async function hasCredential(
+  apiKey: string | undefined,
+  deps: CliDeps,
+): Promise<boolean> {
+  if (apiKey !== undefined) return true;
+  const signIn = await hasSignIn();
+  if (!signIn.ok) {
+    deps.stderr.write(
+      `flight: could not read the Anthropic CLI sign-in: ${oneLine(signIn.error)}\n`,
+    );
+    return false;
+  }
+  if (!signIn.value) {
+    deps.stderr.write(`${NO_CREDENTIAL_LINE}\n`);
+    return false;
+  }
+  return true;
+}
+
 /** Opens the log at `path`, or says on stderr why it cannot. */
 function openOrSay(path: string, deps: CliDeps): ReturnType<typeof openLog> {
   const opened = openLog(path);
@@ -318,10 +342,7 @@ async function retroCommand(
   const opened = openOrSay(log ?? config.defaultLogPath, deps);
   if (!opened.ok) return 1;
   try {
-    if (config.apiKey === undefined) {
-      deps.stderr.write("flight: ANTHROPIC_API_KEY is not set\n");
-      return 1;
-    }
+    if (!(await hasCredential(config.apiKey, deps))) return 1;
     return await runRetro(opened.value.reader, config.apiKey, since, deps);
   } finally {
     opened.value.close();
@@ -330,7 +351,7 @@ async function retroCommand(
 
 async function runRetro(
   log: LogReader,
-  apiKey: string,
+  apiKey: string | undefined,
   since: string | undefined,
   deps: CliDeps,
 ): Promise<number> {
@@ -376,10 +397,7 @@ async function proposeCommand(
   if (!opened.ok) return 1;
   let drafted: RenderedProposal;
   try {
-    if (config.apiKey === undefined) {
-      deps.stderr.write("flight: ANTHROPIC_API_KEY is not set\n");
-      return 1;
-    }
+    if (!(await hasCredential(config.apiKey, deps))) return 1;
     const result = await propose(
       {
         log: opened.value.reader,
@@ -838,10 +856,7 @@ async function prepareCommand(
       );
       return 1;
     }
-    if (config.apiKey === undefined) {
-      deps.stderr.write("flight: ANTHROPIC_API_KEY is not set\n");
-      return 1;
-    }
+    if (!(await hasCredential(config.apiKey, deps))) return 1;
     result = await prepareAnswers(
       {
         log: dataSet.log.reader,

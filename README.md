@@ -34,7 +34,11 @@ make install
 `make setup` installs the locked packages, and `make install` puts `flight` on your PATH.
 Instead of `make install`, `make build` makes `dist/flight`, which carries its own copy of Node and runs on its own, from any folder.
 
-`flight ask`, `flight retro` and `flight propose` call Claude through the Anthropic API, so set `ANTHROPIC_API_KEY` in your environment.
+`flight ask`, `flight retro` and `flight propose` call Claude through the Anthropic API, and need one of these:
+
+- the Anthropic CLI's sign-in: install [`ant`](https://platform.claude.com/docs/en/api/sdks/cli) and run `ant auth login` once; Flight Recorder finds it on its own;
+- an API key in `ANTHROPIC_API_KEY`. A key that is set is used even when you have signed in.
+
 Each question spends a little on your Anthropic account; a proposal is two calls, the retro's and its own.
 
 ## Try it without a factory

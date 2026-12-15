@@ -15,8 +15,16 @@ import {
   REPLY_JSON_SCHEMA,
 } from "@flight/core";
 
-import { clean } from "../src/cli.ts";
-import { flight, syntheticLog, tempDir } from "./harness.ts";
+import { clean, NO_CREDENTIAL_LINE } from "../src/cli.ts";
+import {
+  ACCESS_TOKEN,
+  API_KEY,
+  flight,
+  signInConfigDir,
+  syntheticLog,
+  tempDir,
+  useConfigDir,
+} from "./harness.ts";
 import { answerCall, finalReply, HANG, message, toolUse } from "./replay.ts";
 
 const FRICTION = "f9ff6b379a7ad13c5abf91888aae3160";
@@ -49,15 +57,73 @@ describe("usage", () => {
 });
 
 describe("configuration", () => {
-  test("a missing ANTHROPIC_API_KEY exits 1 and says so, before any model call", async () => {
+  test("a missing ANTHROPIC_API_KEY with no sign-in exits 1 and says to set it or sign in, before any model call", async () => {
     const run = await flight(
       ["ask", "a question", "--log", syntheticLog()],
       [],
       { env: {} },
     );
     expect(run.code).toBe(1);
-    expect(run.stderr).toContain("ANTHROPIC_API_KEY is not set");
-    expect(run.sent).toHaveLength(0);
+    expect(run.stderr).toBe(`${NO_CREDENTIAL_LINE}\n`);
+    expect(run.stdout).toBe("");
+    expect(run.headers).toHaveLength(0);
+  });
+
+  test("with no ANTHROPIC_API_KEY, the Anthropic CLI's sign-in is used for every request", async () => {
+    useConfigDir(signInConfigDir());
+    const run = await flight(
+      ["ask", "a question", "--log", syntheticLog()],
+      [
+        toolUse("describe_log", {}),
+        toolUse("find_events", { type: "orc.friction.noted.v1" }),
+        finalReply({ kind: "answer", text: "ok", cites: [FRICTION] }),
+      ],
+      { env: {} },
+    );
+    expect(run.code).toBe(0);
+    expect(run.headers).toHaveLength(3);
+    for (const headers of run.headers) {
+      expect(headers["authorization"]).toBe(`Bearer ${ACCESS_TOKEN}`);
+      expect(headers["x-api-key"]).toBeUndefined();
+    }
+  });
+
+  test("a key that is set wins over the sign-in, which no request carries", async () => {
+    useConfigDir(signInConfigDir());
+    const run = await flight(
+      ["ask", "a question", "--log", syntheticLog()],
+      [
+        toolUse("describe_log", {}),
+        toolUse("find_events", { type: "orc.friction.noted.v1" }),
+        finalReply({ kind: "answer", text: "ok", cites: [FRICTION] }),
+      ],
+    );
+    expect(run.code).toBe(0);
+    expect(run.headers).toHaveLength(3);
+    for (const headers of run.headers) {
+      const values = Object.values(headers);
+      expect(values.some((v) => v.includes(API_KEY))).toBe(true);
+      expect(values.some((v) => v.includes(ACCESS_TOKEN))).toBe(false);
+    }
+  });
+
+  test("a sign-in that cannot be read exits 1 with the reason on one line, before any model call", async () => {
+    const dir = signInConfigDir();
+    const credentials = join(dir, "credentials", "default.json");
+    writeFileSync(credentials, "{ not json\n");
+    chmodSync(credentials, 0o600);
+    useConfigDir(dir);
+    const run = await flight(
+      ["ask", "a question", "--log", syntheticLog()],
+      [],
+      { env: {} },
+    );
+    expect(run.code).toBe(1);
+    expect(run.stderr).toMatch(
+      /^flight: could not read the Anthropic CLI sign-in: \S[^\n]*\n$/,
+    );
+    expect(run.stdout).toBe("");
+    expect(run.headers).toHaveLength(0);
   });
 
   test("a file that is not an event log exits 1 and says so", async () => {

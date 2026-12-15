@@ -78,7 +78,7 @@ Read `docs/ARCHITECTURE.md` and `docs/adr/` first; these are the things they do 
 - The links are worked out after every step, with one query (`ANCHORS_SQL`) over every cited id; an id with no event throws, since the citation checks should make that impossible (AC59).
 - `--since` is refused for every command but `retro` and `propose` before the command is chosen, which is how `flight prepare --since` exits 2; `--log` is refused in the `prepare` branch itself.
 - `flight prepare` has not been run against the live model while building (the engineering agent may not spend, and has no key); try it on the Mac with `flight prepare ../flight-recorder-site/data/events.jsonl <file>`.
-  The site's data set (SHA-256 `8393462a...`) does load: `dist/flight prepare` on it gets as far as `ANTHROPIC_API_KEY is not set`.
+  The site's data set (SHA-256 `8393462a...`) does load: `dist/flight prepare` on it gets as far as the missing-credential line.
 - The owner's first real run stopped on the first question with `bad_reply` after 7 calls, and nothing showed the reply.
   Structured outputs (`output_config.format`) fixed the reply's form, but then the first question ran out of its 10 calls twice, where without it the model had replied in 7; the owner had it removed.
   Now the final reply is a call of the `answer` tool (`answerTool` in `reply.ts`), whose `input_schema` is `REPLY_JSON_SCHEMA`: one object with only `kind` required, since a tool's input schema is an object at the top; `Reply` still checks which fields go with which kind. A unit test keeps the two schemas' fields and kinds the same.
@@ -116,6 +116,13 @@ Read `docs/ARCHITECTURE.md` and `docs/adr/` first; these are the things they do 
 - With `spending` given, `assertPriced()` (`spending.ts`) throws before any request for a model `PRICES` does not hold; without `spending` any model runs. `PRICES` holds `claude-haiku-5-5` only (the spec rules out others), so `costUsd(MODEL, ...)` throws.
 - A retro's retry asks the ledger again; a refusal there is `budget_spent` with no record, while the first attempt's record stays in `firstAttempt`.
 - `scripts/pack-core` refuses an unclean tree, so run it in a checkout with nothing untracked (the acceptance tests make their own temporary repository). It builds with `packages/core/tsconfig.pack.json`, which extends the core's config, so a source file the core's `tsc` accepts is packed as it is; AC95 fails if a built `.js` imports anything but relative `.js` paths and `zod`.
+
+## The credential
+
+- A model command uses `ANTHROPIC_API_KEY` when `config.ts` finds it; otherwise `hasCredential()` in `cli.ts` asks `hasSignIn()` (`model.ts`, the SDK's `loadCredentials()`) and builds the client with `apiKey: null, authToken: null`, so the SDK finds the `ant auth login` sign-in itself. Never pass the token in our own code.
+- `loadCredentials()` returns `null`, not an error, when `ANTHROPIC_PROFILE` names a profile with no files, so that case gets the "no sign-in" line; only a file that cannot be read or parsed gets `could not read the Anthropic CLI sign-in`.
+- The SDK reads the sign-in from `process.env`, not `deps.env`. `harness.ts` points `ANTHROPIC_CONFIG_DIR` at an empty folder before every unit test (`useConfigDir()`, through `vi.stubEnv`), and `acceptance/support.ts` does the same for each acceptance file, so the owner's own sign-in never reaches a test. A test that wants one uses `signInConfigDir()`.
+- Neither the sign-in nor `ant` has been tried on a real account while building (no agent may run `ant`); the owner should run `flight ask` once with the key unset after `ant auth login`.
 
 ## Tests
 

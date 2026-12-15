@@ -21,6 +21,7 @@ import {
   type RetroResult,
 } from "@flight/core";
 
+import { NO_CREDENTIAL_LINE } from "../src/cli.ts";
 import type { DataSetEvent } from "../src/seed.ts";
 import { openLog } from "../src/sqlite-log.ts";
 import { event, flight, hex32, makeLog, syntheticLog } from "./harness.ts";
@@ -781,12 +782,12 @@ describe("flight retro", () => {
     expect(run.sent).toHaveLength(0);
   });
 
-  test("a missing ANTHROPIC_API_KEY exits 1 before anything is printed", async () => {
+  test("a missing ANTHROPIC_API_KEY with no sign-in exits 1 before anything is printed", async () => {
     const run = await flight(["retro", "--log", syntheticLog()], [], {
       env: {},
     });
     expect(run.code).toBe(1);
-    expect(run.stderr).toContain("ANTHROPIC_API_KEY is not set");
+    expect(run.stderr).toBe(`${NO_CREDENTIAL_LINE}\n`);
     expect(run.stdout).toBe("");
     expect(run.sent).toHaveLength(0);
   });

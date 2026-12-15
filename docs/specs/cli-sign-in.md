@@ -1,7 +1,7 @@
 ---
 title: CLI sign-in
 status: approved
-size: small
+size: full
 criteria:
   - id: AC105
     kind: new

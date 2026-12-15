@@ -403,10 +403,14 @@ async function factsOfDeliveries(
     input.delivery ?? null,
     input.project ?? null,
   ]);
-  const facts = [...byDelivery(rows)].map(([id, events]) =>
-    deliveryFacts(id, events),
-  );
-  const summary = summarise(facts);
+  const grouped = byDelivery(rows);
+  const facts = [...grouped].map(([id, events]) => deliveryFacts(id, events));
+  // The order isAfter() gives, across every delivery.
+  const logOrder = [...grouped.values()]
+    .flat()
+    .sort((a, b) => a.ms - b.ms || a.seq - b.seq)
+    .map((e) => e.id);
+  const summary = summarise(facts, logOrder);
   const fitted = fitRows(
     facts,
     false,

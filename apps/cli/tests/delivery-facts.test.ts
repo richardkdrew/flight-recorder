@@ -19,6 +19,13 @@ const Facts = z.object({
     .object({ count: z.number(), deliveries: z.array(z.string()) })
     .nullable(),
   longest_wait: z.looseObject({ minutes: z.number() }).nullable(),
+  escalation_kinds: z.array(
+    z.object({
+      kind: z.string(),
+      escalations: z.number(),
+      ids: z.array(z.string()),
+    }),
+  ),
   deliveries: z.array(
     z.object({
       delivery: z.string(),
@@ -186,6 +193,67 @@ describe("odd events", () => {
   });
 });
 
+describe("escalation_kinds", () => {
+  const D2 = hex32("d2");
+  const escalated = (
+    id: string,
+    time: string,
+    kind: string,
+    delivery: string = D1,
+  ): DataSetEvent => ({
+    ...at(id, time, "run.escalated", { kind, count: 3 }),
+    delivery,
+  });
+
+  test("a kind's ids are oldest first across deliveries whose events interleave, not delivery by delivery", async () => {
+    const { deliveries, escalation_kinds } = await factsOf([
+      escalated("a1", "09:00", "rules"),
+      escalated("a2", "09:10", "rules", D2),
+      escalated("a3", "09:20", "rules"),
+    ]);
+    // D1 comes first, since its first event does, so its two escalations come before D2's in the entries.
+    expect(deliveries.map((d) => d.delivery)).toEqual([D1, D2]);
+    expect(escalation_kinds).toEqual([
+      {
+        kind: "rules",
+        escalations: 3,
+        ids: [hex32("a1"), hex32("a2"), hex32("a3")],
+      },
+    ]);
+  });
+
+  test("at one time the ids are in the order recorded, as the log orders them", async () => {
+    const { escalation_kinds } = await factsOf([
+      escalated("a2", "09:00", "rules", D2),
+      escalated("a1", "09:00", "rules"),
+    ]);
+    expect(escalation_kinds[0]?.ids).toEqual([hex32("a2"), hex32("a1")]);
+  });
+
+  test("most escalations first, a tie by kind in code-point order, and escalations never sums the counts", async () => {
+    const { escalation_kinds } = await factsOf([
+      escalated("a1", "09:00", "review rounds"),
+      escalated("a2", "09:10", "build attempts"),
+      escalated("a3", "09:20", "Rules"),
+      escalated("a4", "09:30", "review rounds"),
+    ]);
+    expect(escalation_kinds.map((k) => [k.kind, k.escalations])).toEqual([
+      ["review rounds", 2],
+      ["Rules", 1],
+      ["build attempts", 1],
+    ]);
+  });
+
+  test("an escalation with no kind is counted under (none), as its entry names it", async () => {
+    const { escalation_kinds } = await factsOf([
+      at("a1", "09:00", "run.escalated", { count: 1 }),
+    ]);
+    expect(escalation_kinds).toEqual([
+      { kind: "(none)", escalations: 1, ids: [hex32("a1")] },
+    ]);
+  });
+});
+
 describe("the input", () => {
   test("a delivery the log does not hold gives no entries and nulls, not an error", async () => {
     const facts = await factsOf([run("a1", "09:00")], {
@@ -253,5 +321,30 @@ describe("the cap", () => {
     );
     expect(run.code).toBe(1);
     expect(run.stdout).not.toContain("NOT-SHOWN");
+  });
+
+  test("an escalation of a delivery left out is still in escalation_kinds, and an answer citing it is shown", async () => {
+    const last = {
+      ...at("e39", "12:39", "run.escalated", { kind: "rules", count: 2 }),
+      delivery: hex32("d39"),
+    };
+    const log = makeLog([...many, last]);
+    const facts = Facts.parse(JSON.parse((await call(log)).text));
+    expect(facts.truncated).toBe(true);
+    expect(facts.deliveries.map((d) => d.delivery)).not.toContain(
+      hex32("d39"),
+    );
+    expect(facts.escalation_kinds).toEqual([
+      { kind: "rules", escalations: 1, ids: [hex32("e39")] },
+    ]);
+    const run = await flight(
+      ["ask", "a test question", "--log", log],
+      [
+        toolUse("delivery_facts", {}),
+        finalReply({ kind: "answer", text: "SHOWN", cites: [hex32("e39")] }),
+      ],
+    );
+    expect(run.code, run.stderr).toBe(0);
+    expect(run.stdout).toContain("SHOWN");
   });
 });

@@ -1,6 +1,6 @@
 ---
 title: Escalation totals
-status: draft
+status: approved
 size: small
 criteria:
   - id: AC108

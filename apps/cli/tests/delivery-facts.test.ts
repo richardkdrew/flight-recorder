@@ -26,6 +26,13 @@ const Facts = z.object({
       ids: z.array(z.string()),
     }),
   ),
+  escalation_answers: z.strictObject({
+    answered: z.number(),
+    unanswered: z.number(),
+    answers: z.array(
+      z.strictObject({ answer: z.string(), escalations: z.number() }),
+    ),
+  }),
   deliveries: z.array(
     z.object({
       delivery: z.string(),
@@ -254,6 +261,88 @@ describe("escalation_kinds", () => {
   });
 });
 
+describe("escalation_answers", () => {
+  const D2 = hex32("d2");
+  const escalated = (
+    id: string,
+    time: string,
+    delivery: string = D1,
+  ): DataSetEvent => ({
+    ...at(id, time, "run.escalated", { kind: "rules", count: 1 }),
+    delivery,
+  });
+  const decided = (
+    id: string,
+    time: string,
+    decision: string,
+    delivery: string = D1,
+  ): DataSetEvent => ({
+    ...at(id, time, "owner.decided", { decision }),
+    delivery,
+  });
+
+  test("two escalations before one answer count twice, and a later answer to the same escalation not at all", async () => {
+    const { escalation_answers, totals } = await factsOf([
+      escalated("a1", "09:00"),
+      escalated("a2", "09:10"),
+      decided("a3", "09:20", "allowed past review"),
+      decided("a4", "09:30", "corrected tests"),
+    ]);
+    expect(escalation_answers).toEqual({
+      answered: 2,
+      unanswered: 0,
+      answers: [{ answer: "allowed past review", escalations: 2 }],
+    });
+    expect(totals["escalations"]).toBe(2);
+  });
+
+  test("merged is no answer, a verdict after it is, and an escalation with none is unanswered", async () => {
+    const { escalation_answers } = await factsOf([
+      escalated("a1", "09:00"),
+      decided("a2", "09:10", "merged"),
+      at("a3", "09:20", "owner.judged", { verdict: "problems" }),
+      escalated("a4", "09:30", D2),
+      decided("a5", "09:40", "merged", D2),
+    ]);
+    expect(escalation_answers).toEqual({
+      answered: 1,
+      unanswered: 1,
+      answers: [{ answer: "problems", escalations: 1 }],
+    });
+  });
+
+  test("most escalations first, a tie by answer in code-point order, and each delivery's answers are its own", async () => {
+    const { escalation_answers } = await factsOf([
+      escalated("a1", "09:00"),
+      escalated("a2", "09:05", D2),
+      decided("a3", "09:10", "sent back", D2),
+      decided("a4", "09:15", "allowed"),
+      escalated("a5", "09:20"),
+      decided("a6", "09:25", "Allowed"),
+      escalated("a7", "09:30"),
+      decided("a8", "09:35", "allowed"),
+    ]);
+    expect(escalation_answers.answers).toEqual([
+      { answer: "allowed", escalations: 2 },
+      { answer: "Allowed", escalations: 1 },
+      { answer: "sent back", escalations: 1 },
+    ]);
+    expect(escalation_answers.answered).toBe(4);
+  });
+
+  test("with no escalation, nothing answered, nothing unanswered and no answer", async () => {
+    const { escalation_answers } = await factsOf([
+      run("a1", "09:00"),
+      decided("a2", "09:10", "accepted"),
+    ]);
+    expect(escalation_answers).toEqual({
+      answered: 0,
+      unanswered: 0,
+      answers: [],
+    });
+  });
+});
+
 describe("the input", () => {
   test("a delivery the log does not hold gives no entries and nulls, not an error", async () => {
     const facts = await factsOf([run("a1", "09:00")], {
@@ -432,6 +521,23 @@ describe("the cap, when the summary alone would pass it", () => {
     expect(new TextEncoder().encode(text).length).toBeGreaterThan(
       DELIVERY_FACTS_BYTE_CAP - 100,
     );
+    // escalation_answers is never cut, and the hint on the ids left out comes just after it.
+    expect(facts.escalation_answers).toEqual({
+      answered: 0,
+      unanswered: N,
+      answers: [],
+    });
+    const keys = Object.keys(
+      z.record(z.string(), z.unknown()).parse(JSON.parse(text)),
+    );
+    expect(keys.slice(keys.indexOf("escalation_kinds"))).toEqual([
+      "escalation_kinds",
+      "escalation_answers",
+      "escalation_ids_left_out",
+      "deliveries",
+      "left_out",
+      "truncated",
+    ]);
   });
 
   test("every escalation's id can be cited once find_events has paged through the ones left out, and not before", async () => {

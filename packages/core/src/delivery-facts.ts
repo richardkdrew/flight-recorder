@@ -88,6 +88,45 @@ export interface FactsSummary {
   readonly longest_wait:
     | (WaitFact & { readonly delivery: string; readonly change: string | null })
     | null;
+  /** Most escalations first, then by kind; empty when there is none. */
+  readonly escalation_kinds: readonly EscalationKind[];
+}
+
+/** One kind of escalation over every delivery asked for. */
+export interface EscalationKind {
+  readonly kind: string;
+  /** How many escalations of this kind there are, never the sum of their `count`s. */
+  readonly escalations: number;
+  /** Oldest first, in the log's order. */
+  readonly ids: readonly string[];
+  /** Only when the result had no room for all of `ids`: how many of the newest are not in it. */
+  readonly ids_left_out?: number;
+}
+
+/**
+ * `summary` with only the escalation ids in `kept` in `escalation_kinds`, for a result that has no room for them all.
+ * A kind's `escalations` stays its whole number, and a kind that loses ids says how many with `ids_left_out`.
+ */
+export function keepEscalationIds(
+  summary: FactsSummary,
+  kept: ReadonlySet<string>,
+): FactsSummary {
+  return {
+    ...summary,
+    escalation_kinds: summary.escalation_kinds.map(
+      ({ kind, escalations, ids }) => {
+        const shown = ids.filter((id) => kept.has(id));
+        return shown.length === escalations
+          ? { kind, escalations, ids: shown }
+          : {
+              kind,
+              escalations,
+              ids: shown,
+              ids_left_out: escalations - shown.length,
+            };
+      },
+    ),
+  };
 }
 
 const isSentBackReview = (e: LogEvent): boolean =>
@@ -208,7 +247,42 @@ export function deliveryFacts(
   };
 }
 
-export function summarise(deliveries: readonly DeliveryFacts[]): FactsSummary {
+/**
+ * Each kind's escalations over `deliveries`. A delivery's entry lists its own escalations in order, but deliveries can
+ * interleave, so `logOrder`, every event id of these deliveries in the log's order, puts each kind's ids oldest first.
+ */
+function escalationKinds(
+  deliveries: readonly DeliveryFacts[],
+  logOrder: readonly string[],
+): EscalationKind[] {
+  const position = new Map(logOrder.map((id, i) => [id, i]));
+  const at = (id: string): number =>
+    position.get(id) ?? Number.MAX_SAFE_INTEGER;
+  const byKind = new Map<string, string[]>();
+  for (const { kind, id } of deliveries.flatMap((d) => d.escalations)) {
+    const ids = byKind.get(kind);
+    if (ids) ids.push(id);
+    else byKind.set(kind, [id]);
+  }
+  return [...byKind]
+    .map(([kind, ids]) => ({
+      kind,
+      escalations: ids.length,
+      ids: ids.sort((a, b) => at(a) - at(b)),
+    }))
+    .sort(
+      (a, b) =>
+        b.escalations - a.escalations ||
+        // By code point, not locale, so the order is the same on every machine.
+        (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0),
+    );
+}
+
+/** What `deliveries` add up to; `logOrder` is every event id of theirs in the log's order. */
+export function summarise(
+  deliveries: readonly DeliveryFacts[],
+  logOrder: readonly string[],
+): FactsSummary {
   const sum = (count: (d: DeliveryFacts) => number): number =>
     deliveries.reduce((total, d) => total + count(d), 0);
   const most = deliveries.reduce(
@@ -241,6 +315,7 @@ export function summarise(deliveries: readonly DeliveryFacts[]): FactsSummary {
               .map((d) => d.delivery),
           },
     longest_wait: longest,
+    escalation_kinds: escalationKinds(deliveries, logOrder),
   };
 }
 
@@ -253,6 +328,7 @@ export function idsIn(
   return [
     ...(summary.most_build_attempts?.deliveries ?? []),
     ...(wait ? [wait.delivery, wait.stop_id, wait.answer_id] : []),
+    ...summary.escalation_kinds.flatMap((k) => k.ids),
     ...deliveries.flatMap((d) => [
       d.delivery,
       ...d.build_attempts.runs.flatMap((r) => [

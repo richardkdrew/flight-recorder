@@ -19,6 +19,13 @@ const Facts = z.object({
     .object({ count: z.number(), deliveries: z.array(z.string()) })
     .nullable(),
   longest_wait: z.looseObject({ minutes: z.number() }).nullable(),
+  escalation_kinds: z.array(
+    z.object({
+      kind: z.string(),
+      escalations: z.number(),
+      ids: z.array(z.string()),
+    }),
+  ),
   deliveries: z.array(
     z.object({
       delivery: z.string(),
@@ -186,6 +193,67 @@ describe("odd events", () => {
   });
 });
 
+describe("escalation_kinds", () => {
+  const D2 = hex32("d2");
+  const escalated = (
+    id: string,
+    time: string,
+    kind: string,
+    delivery: string = D1,
+  ): DataSetEvent => ({
+    ...at(id, time, "run.escalated", { kind, count: 3 }),
+    delivery,
+  });
+
+  test("a kind's ids are oldest first across deliveries whose events interleave, not delivery by delivery", async () => {
+    const { deliveries, escalation_kinds } = await factsOf([
+      escalated("a1", "09:00", "rules"),
+      escalated("a2", "09:10", "rules", D2),
+      escalated("a3", "09:20", "rules"),
+    ]);
+    // D1 comes first, since its first event does, so its two escalations come before D2's in the entries.
+    expect(deliveries.map((d) => d.delivery)).toEqual([D1, D2]);
+    expect(escalation_kinds).toEqual([
+      {
+        kind: "rules",
+        escalations: 3,
+        ids: [hex32("a1"), hex32("a2"), hex32("a3")],
+      },
+    ]);
+  });
+
+  test("at one time the ids are in the order recorded, as the log orders them", async () => {
+    const { escalation_kinds } = await factsOf([
+      escalated("a2", "09:00", "rules", D2),
+      escalated("a1", "09:00", "rules"),
+    ]);
+    expect(escalation_kinds[0]?.ids).toEqual([hex32("a2"), hex32("a1")]);
+  });
+
+  test("most escalations first, a tie by kind in code-point order, and escalations never sums the counts", async () => {
+    const { escalation_kinds } = await factsOf([
+      escalated("a1", "09:00", "review rounds"),
+      escalated("a2", "09:10", "build attempts"),
+      escalated("a3", "09:20", "Rules"),
+      escalated("a4", "09:30", "review rounds"),
+    ]);
+    expect(escalation_kinds.map((k) => [k.kind, k.escalations])).toEqual([
+      ["review rounds", 2],
+      ["Rules", 1],
+      ["build attempts", 1],
+    ]);
+  });
+
+  test("an escalation with no kind is counted under (none), as its entry names it", async () => {
+    const { escalation_kinds } = await factsOf([
+      at("a1", "09:00", "run.escalated", { count: 1 }),
+    ]);
+    expect(escalation_kinds).toEqual([
+      { kind: "(none)", escalations: 1, ids: [hex32("a1")] },
+    ]);
+  });
+});
+
 describe("the input", () => {
   test("a delivery the log does not hold gives no entries and nulls, not an error", async () => {
     const facts = await factsOf([run("a1", "09:00")], {
@@ -253,5 +321,175 @@ describe("the cap", () => {
     );
     expect(run.code).toBe(1);
     expect(run.stdout).not.toContain("NOT-SHOWN");
+  });
+
+  test("an escalation of a delivery left out is still in escalation_kinds, and an answer citing it is shown", async () => {
+    const last = {
+      ...at("e39", "12:39", "run.escalated", { kind: "rules", count: 2 }),
+      delivery: hex32("d39"),
+    };
+    const log = makeLog([...many, last]);
+    const facts = Facts.parse(JSON.parse((await call(log)).text));
+    expect(facts.truncated).toBe(true);
+    expect(facts.deliveries.map((d) => d.delivery)).not.toContain(hex32("d39"));
+    expect(facts.escalation_kinds).toEqual([
+      { kind: "rules", escalations: 1, ids: [hex32("e39")] },
+    ]);
+    const run = await flight(
+      ["ask", "a test question", "--log", log],
+      [
+        toolUse("delivery_facts", {}),
+        finalReply({ kind: "answer", text: "SHOWN", cites: [hex32("e39")] }),
+      ],
+    );
+    expect(run.code, run.stderr).toBe(0);
+    expect(run.stdout).toContain("SHOWN");
+  });
+});
+
+describe("the cap, when the summary alone would pass it", () => {
+  // 1,000 deliveries, each with one build attempt, so all tie in most_build_attempts, and one escalation, of two
+  // kinds in turn: their 2,000 ids in the summary come to about 70,000 bytes. Each event has a minute of its own.
+  const N = 1_000;
+  const label = (letter: string, i: number): string =>
+    `${letter}${i.toString(16).padStart(4, "0")}`;
+  const minute = (n: number): string =>
+    new Date(Date.UTC(2026, 10, 1) + n * 60_000)
+      .toISOString()
+      .replace(".000Z", "+00:00");
+  const kindOf = (i: number): string =>
+    i % 2 === 0 ? "rules" : "review rounds";
+  /** The time of the escalation of delivery `i`. */
+  const escalatedAt = (i: number): string => minute(2 * i + 1);
+  const escalations = Array.from({ length: N }, (_, i) =>
+    event(label("e", i), {
+      time: escalatedAt(i),
+      type: "orc.run.escalated.v1",
+      change: "a-change",
+      delivery: hex32(label("d", i)),
+      data: { kind: kindOf(i), count: 3 },
+    }),
+  );
+  const tied = escalations.flatMap((escalation, i) => [
+    event(label("a", i), {
+      time: minute(2 * i),
+      type: "orc.agent.finished.v1",
+      change: "a-change",
+      delivery: hex32(label("d", i)),
+      data: { agent: "engineering", outcome: "failed" },
+    }),
+    escalation,
+  ]);
+  const Paged = Facts.extend({
+    escalation_kinds: z.array(
+      z.strictObject({
+        kind: z.string(),
+        escalations: z.number(),
+        ids: z.array(z.string()),
+        ids_left_out: z.number().optional(),
+      }),
+    ),
+    escalation_ids_left_out: z.strictObject({
+      count: z.number(),
+      find_events: z.strictObject({ type: z.string(), since: z.string() }),
+    }),
+  });
+  const log = makeLog(tied);
+
+  test("the result stays within the cap, keeps the oldest escalations' ids, and says where the rest are", async () => {
+    const { text, isError } = await call(log);
+    expect(isError, text).toBe(false);
+    expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(
+      DELIVERY_FACTS_BYTE_CAP,
+    );
+    const facts = Paged.parse(JSON.parse(text));
+    expect(facts.most_build_attempts?.deliveries).toHaveLength(N);
+    expect(facts.totals["escalations"]).toBe(N);
+    const left = facts.escalation_ids_left_out.count;
+    const kept = N - left;
+    expect(left).toBeGreaterThan(0);
+    expect(kept).toBeGreaterThan(0);
+    // Each kind still has its whole number, and the ids of the oldest escalations, in the log's order.
+    const shown = escalations.slice(0, kept);
+    expect(facts.escalation_kinds).toEqual(
+      ["review rounds", "rules"].map((kind) => {
+        const ids = shown
+          .filter((e) => e.data["kind"] === kind)
+          .map((e) => e.id);
+        return {
+          kind,
+          escalations: N / 2,
+          ids,
+          ids_left_out: N / 2 - ids.length,
+        };
+      }),
+    );
+    expect(facts.escalation_ids_left_out.find_events).toEqual({
+      type: "orc.run.escalated.v1",
+      since: escalatedAt(kept),
+    });
+    // The summary takes nearly the whole cap: one more id would not have fitted.
+    expect(new TextEncoder().encode(text).length).toBeGreaterThan(
+      DELIVERY_FACTS_BYTE_CAP - 100,
+    );
+  });
+
+  test("every escalation's id can be cited once find_events has paged through the ones left out, and not before", async () => {
+    const facts = Paged.parse(JSON.parse((await call(log)).text));
+    const kept = N - facts.escalation_ids_left_out.count;
+    const ids = escalations.map((e) => e.id);
+    // Pages of find_events' 100 rows, oldest first, each from the time of the last row of the one before, as the
+    // model would page; the first from the time escalation_ids_left_out gives.
+    const pages: Record<string, unknown>[] = [];
+    for (let from = kept; ; from += 99) {
+      pages.push(
+        toolUse("find_events", {
+          type: "orc.run.escalated.v1",
+          since: escalatedAt(from),
+        }),
+      );
+      if (from + 100 >= N) break;
+    }
+    // Within the 10 calls a question may make, with delivery_facts and the answer.
+    expect(pages.length).toBeLessThanOrEqual(8);
+    const cited = finalReply({ kind: "answer", text: "ALL-SHOWN", cites: ids });
+    const paged = await flight(
+      ["ask", "a test question", "--log", log],
+      [toolUse("delivery_facts", {}), ...pages, cited],
+    );
+    expect(paged.code, paged.stderr).toBe(0);
+    expect(paged.stdout).toContain("ALL-SHOWN");
+
+    const unpaged = await flight(
+      ["ask", "a test question", "--log", log],
+      [toolUse("delivery_facts", {}), cited],
+    );
+    expect(unpaged.code).toBe(1);
+    expect(unpaged.stdout).not.toContain("ALL-SHOWN");
+  });
+
+  test("with a project, find_events is asked for that project too", async () => {
+    const { text } = await call(log, { project: "alpha-shop" });
+    const facts = Paged.extend({
+      escalation_ids_left_out: z.strictObject({
+        count: z.number(),
+        find_events: z.strictObject({
+          type: z.string(),
+          project: z.string(),
+          since: z.string(),
+        }),
+      }),
+    }).parse(JSON.parse(text));
+    expect(facts.escalation_ids_left_out.find_events.project).toBe(
+      "alpha-shop",
+    );
+  });
+
+  test("a result with room for every id has no escalation_ids_left_out and no ids_left_out", async () => {
+    const { text } = await call(makeLog(tied.slice(0, 200)));
+    // Neither escalation_ids_left_out nor a kind's ids_left_out.
+    expect(text).not.toContain("ids_left_out");
+    const facts = Facts.parse(JSON.parse(text));
+    expect(facts.escalation_kinds.flatMap((k) => k.ids)).toHaveLength(100);
   });
 });

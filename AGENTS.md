@@ -107,7 +107,9 @@ Read `docs/ARCHITECTURE.md` and `docs/adr/` first; these are the things they do 
   Do not put either on `RetroRow`: the rows are written to the prepared file, whose shape is fixed (AC82).
 - Each change in the retro's `<retro>` data carries `facts: deliveryFacts(delivery, events)`, the same entry `delivery_facts` gives (AC75), and it counts toward the 200 KB data cap.
 - `delivery_facts` has its own byte cap, `DELIVERY_FACTS_BYTE_CAP`, and no row cap. `most_build_attempts` lists every delivery that ties and is never cut, so a log of about 1,800 deliveries all tied would pass the cap.
-- Every id the result holds, in an entry or in `longest_wait` and `most_build_attempts`, must come out of `idsIn()`, or an answer citing it is withheld.
+- `escalation_kinds`' ids are the one part of the summary that is cut (`summaryThatFits()` in `tools.ts`): when the summary with no entry would pass the cap, it keeps the oldest escalations' ids that fit, in the log's order, a kind that lost some gets `ids_left_out`, and `escalation_ids_left_out` after `escalation_kinds` gives their number and the `find_events` input that pages through them from the first one left out.
+  Both keys appear only then, so the result on a smaller log is unchanged byte for byte (AC110). The hint is in the result, not the tool's description or `ask.md`, since AC97 and AC110 pin the requests.
+- Every id the result holds, in an entry or in `longest_wait`, `most_build_attempts` and `escalation_kinds`, must come out of `idsIn()`, or an answer citing it is withheld; `idsIn()` is given the cut summary, so a left-out id is citable only once `find_events` has returned it.
 
 ## The core for the site's Worker
 

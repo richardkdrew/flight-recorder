@@ -4,7 +4,8 @@
 // request's `system` text and an `ask()` result's `promptHash`. This replaces AC83's first test and AC97's fixture.
 //
 // fixtures/counted-facts-before.json is the result before this change with escalation_kinds added just after
-// longest_wait, as the spec's Approach says; fixtures/recorded-before-escalation-totals.json is what the recorded
+// longest_wait, as the spec's Approach says, and since then escalation_answers just after escalation_kinds (AC113,
+// which replaces the first test and AC97); fixtures/recorded-before-escalation-totals.json is what the recorded
 // cases sent and returned before this change, as escalation-totals-support.ts compares them.
 
 import { test } from "node:test";
@@ -22,7 +23,7 @@ const fixture = (name: string): string => readFileSync(join(import.meta.dirname,
 const FACTS_BEFORE = fixture("counted-facts-before.json");
 const RECORDED_BEFORE = JSON.parse(fixture("recorded-before-escalation-totals.json")) as { runs: Record<string, ComparedRun[]> };
 
-test("AC110 on the log of AC60 delivery_facts with {} returns the result from before this change, byte for byte, with only escalation_kinds added just after longest_wait", async () => {
+test("AC110 on the log of AC60 delivery_facts with {} returns the result from before this change, byte for byte, with only escalation_kinds added just after longest_wait and escalation_answers just after escalation_kinds", async () => {
   const { text } = await factsFor(COUNTED);
   assert.equal(text, FACTS_BEFORE);
 });

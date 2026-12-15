@@ -1,6 +1,7 @@
 // AC83 (existing): on the log of AC60, `delivery_facts` with {} returns the same result, byte for byte, as before this
 // change, and every wait in it is still a row of that change's table in `flight retro`, with the same two event ids
-// and the same Waited. fixtures/counted-facts-before.json is the result it returned before this change.
+// and the same Waited. fixtures/counted-facts-before.json is the result it returned before this change, with
+// escalation_kinds (AC110) and escalation_answers (AC113) added since; AC113 replaces the first test, which reads it.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,7 +16,7 @@ import { show } from "./support.ts";
 
 const BEFORE = readFileSync(join(import.meta.dirname, "fixtures", "counted-facts-before.json"), "utf8");
 
-test("AC83 on the log of AC60 delivery_facts with {} returns the same result, byte for byte, as before this change", async () => {
+test("AC83 on the log of AC60 delivery_facts with {} returns the same result, byte for byte, as before this change, with escalation_kinds and escalation_answers added since", async () => {
   const { text } = await factsFor(COUNTED);
   assert.equal(text, BEFORE);
 });

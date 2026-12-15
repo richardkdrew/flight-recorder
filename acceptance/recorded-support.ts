@@ -1,6 +1,7 @@
 // AC97's runs: each recorded case of apps/cli/tests/recordings/ through ask(), retro() and propose() from
 // @flight/core, with none of the new deps, keeping every request it sends and the result it returns.
-// acceptance/fixtures/recorded-before.json holds what these runs gave before the live-questions change.
+// acceptance/fixtures/recorded-before-escalation-totals.json holds what these runs gave before the escalation-totals
+// change, as AC110 compares them.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

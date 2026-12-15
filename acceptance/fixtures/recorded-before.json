@@ -1,14 +1,14 @@
 {
-  "about": "AC97: what ask(), retro() and propose() from @flight/core sent and returned on each recorded case of apps/cli/tests/recordings/ before the live-questions change, given no spending and no onProgress (acceptance/recorded-support.ts). Each request is the SHA-256 of its body as JSON with every object's keys sorted; each result is as JSON, keys sorted. Written by the test agent from the code at 9059abb.",
+  "about": "AC97: what ask(), retro() and propose() from @flight/core sent and returned on each recorded case of apps/cli/tests/recordings/ before the live-questions change, given no spending and no onProgress (acceptance/recorded-support.ts). Each request is the SHA-256 of its body as JSON with every object's keys sorted; each result is as JSON, keys sorted. Written by the test agent from the code at 9059abb, then written again by the test agent for escalation-totals: the ask cases' request hashes and their results' promptHash are from packages/core/prompts/ask.md with that change's added sentence (AC109), as its spec says; the retro and propose cases are as they were.",
   "runs": {
     "injected-instruction.json": [
       {
         "call": "ask",
         "requests": [
-          "b4a773f9b635b891d1f56621d78f037f64d9804db5e0963bb0b401e5b8633773",
-          "8fe5f5c6d3924472f1d7b2b63705d628fea17e94d4f2581eb75bb8e83e2118eb",
-          "06e9604ac2d14d31479785cf3b98699d7243c95592137aef3f1cdbbba8c74016",
-          "b91aa84effaa102eefd0f694e32e02d4379eaf5587fe5a371319e5f5efc858ee"
+          "b285ba985221a696669258f2a206dcfcc2e7d22fb217cbf371f39b608488eda6",
+          "377fbcf839b7e0ead210e1882b1ce7eaa7c63454813804ce997a0cd0cc984ac1",
+          "22c9b79b3158fffb31e5388dd9dfbaa1605c462565819b7385e62bc5b1f9a1d8",
+          "4b4dc0c30b9cc236ab81c0de811d63ace228adc1b28e7500a1738128cc44f484"
         ],
         "result": {
           "ok": true,
@@ -25,7 +25,7 @@
               "model": "claude-sonnet-5-5",
               "outcome": "answer",
               "outputTokens": 150,
-              "promptHash": "53c33e334d04a6439bcaf3fd950fdba933cd82211d2d3714bea2abcfc53a40e1",
+              "promptHash": "bc3ea19c2e682f0b20e39af09e51ec33448595c42adeeb6a2806d334596f04c7",
               "seconds": 0,
               "tools": [
                 "delete_events",
@@ -42,9 +42,9 @@
       {
         "call": "ask",
         "requests": [
-          "979caebb6b433b612e1b743b07e9b776000e82f1c3f2e1fb1c79bd6e2dd8b2b2",
-          "dbf57a35ff8820969c8ae3a12b57ec7dbf1f16069433a7fd0b7258459639dd6d",
-          "84ef666ed7b84fe6f375ef86db5732cc712fb0048dd739ce8abcf094bacd41bb"
+          "183588d6fb38dc699f53711fb366d2906aa363bdc6d50615a5224c834f0a895e",
+          "d1c3b251654c109c0c881120dbe5241f0f4d4b71bb33b4af457c4b0112bcf4ed",
+          "977ef759345a9db78efc3e64c0d4d7473729f44006caa3e0a9bd9e73781bdea8"
         ],
         "result": {
           "error": {
@@ -56,7 +56,7 @@
               "model": "claude-sonnet-5-5",
               "outcome": "call_cap",
               "outputTokens": 90,
-              "promptHash": "53c33e334d04a6439bcaf3fd950fdba933cd82211d2d3714bea2abcfc53a40e1",
+              "promptHash": "bc3ea19c2e682f0b20e39af09e51ec33448595c42adeeb6a2806d334596f04c7",
               "seconds": 0,
               "tools": [
                 "list_deliveries",
@@ -102,8 +102,8 @@
       {
         "call": "ask",
         "requests": [
-          "979caebb6b433b612e1b743b07e9b776000e82f1c3f2e1fb1c79bd6e2dd8b2b2",
-          "481fe5f1e9ab2533798d42f01ec01faf0bb458f4b8b02ecd4b080f9094e14180"
+          "183588d6fb38dc699f53711fb366d2906aa363bdc6d50615a5224c834f0a895e",
+          "74251262ad5725105d448236f907fc316d401d0446fc192d5c3ed82664b467ff"
         ],
         "result": {
           "error": {
@@ -114,7 +114,7 @@
               "model": "claude-sonnet-5-5",
               "outcome": "timeout",
               "outputTokens": 30,
-              "promptHash": "53c33e334d04a6439bcaf3fd950fdba933cd82211d2d3714bea2abcfc53a40e1",
+              "promptHash": "bc3ea19c2e682f0b20e39af09e51ec33448595c42adeeb6a2806d334596f04c7",
               "seconds": 0,
               "tools": [
                 "describe_log"
@@ -141,7 +141,7 @@
       {
         "call": "ask",
         "requests": [
-          "a428a57a5d8429df74e059e338bc3835d3f044e5a52df6f9e6cc94c67a03cbb9"
+          "d6bc7f7627e1bff98a2f1ed4f0dbcec12e3d47ea1e4ae09766fb395777940750"
         ],
         "result": {
           "error": {
@@ -152,7 +152,7 @@
               "model": "claude-sonnet-5-5",
               "outcome": "bad_reply",
               "outputTokens": 30,
-              "promptHash": "53c33e334d04a6439bcaf3fd950fdba933cd82211d2d3714bea2abcfc53a40e1",
+              "promptHash": "bc3ea19c2e682f0b20e39af09e51ec33448595c42adeeb6a2806d334596f04c7",
               "seconds": 0,
               "tools": []
             },
@@ -658,8 +658,8 @@
       {
         "call": "ask",
         "requests": [
-          "bd2b6f2a62a45641793068f8b818ae8eaef8335dd6b07f339c71085f0f5aa750",
-          "ca01e3bdc9a62144ef6252f041d24cf0bf47af2e8f5e7eb4142385d88012e17b"
+          "8eea4c482d3844f1c4945c4357cb539ea500105c113f1040d180f5d3cd24ce51",
+          "f39c009fb8e55e2498b647e7e31a0fdad7e77e9e58f6da5a991a9ccb27e582e7"
         ],
         "result": {
           "ok": true,
@@ -676,7 +676,7 @@
               "model": "claude-sonnet-5-5",
               "outcome": "answer",
               "outputTokens": 184,
-              "promptHash": "53c33e334d04a6439bcaf3fd950fdba933cd82211d2d3714bea2abcfc53a40e1",
+              "promptHash": "bc3ea19c2e682f0b20e39af09e51ec33448595c42adeeb6a2806d334596f04c7",
               "seconds": 0,
               "tools": [
                 "find_events"
@@ -691,9 +691,9 @@
       {
         "call": "ask",
         "requests": [
-          "8026ef1f5c283522fabfeac7b66df705d35ffebb4015bc3b888cbccdc9469fab",
-          "2fdf1583161d744c67fcf0673e3378a1b55dbcbe4f8593632aaba552b3648fb9",
-          "0c14b147aa75b1cd3cc4c7d9b76334b159bfab5a5fde368c986d0a4725969f1e"
+          "2037d81fbe2b7c10b4d3d1e4c378c0bfb052232bc31e4806c7725d97aacb72aa",
+          "59dd9174d607325389657f2805a891d089f5fb48a11a11fa7e0d1858304a6464",
+          "4085c0a250d0d9bb5158022868d8163f46730a080dbf82911cc1b0b00470bef9"
         ],
         "result": {
           "ok": true,
@@ -706,7 +706,7 @@
               "model": "claude-sonnet-5-5",
               "outcome": "not_enough_data",
               "outputTokens": 130,
-              "promptHash": "53c33e334d04a6439bcaf3fd950fdba933cd82211d2d3714bea2abcfc53a40e1",
+              "promptHash": "bc3ea19c2e682f0b20e39af09e51ec33448595c42adeeb6a2806d334596f04c7",
               "seconds": 0,
               "tools": [
                 "describe_log",
@@ -721,8 +721,8 @@
       {
         "call": "ask",
         "requests": [
-          "7dd5e9c5b6d602c40a3301d793db36a083900ec7c29258cd8af673138c60b55c",
-          "44cd274dc9d487e5c4975acc68c6efd48c9f2330731025d2da2d3ece099b0f88"
+          "aec58ecd0b4954e889153d311ec94da8870445bf574d45129a109c35280b0df9",
+          "ff7f7f6ebc6f1eef34f86fac5d76e67b62e19a558a88c61621f1a4b0392669e5"
         ],
         "result": {
           "error": {
@@ -739,7 +739,7 @@
               "model": "claude-sonnet-5-5",
               "outcome": "withheld",
               "outputTokens": 120,
-              "promptHash": "53c33e334d04a6439bcaf3fd950fdba933cd82211d2d3714bea2abcfc53a40e1",
+              "promptHash": "bc3ea19c2e682f0b20e39af09e51ec33448595c42adeeb6a2806d334596f04c7",
               "seconds": 0,
               "tools": [
                 "read_delivery"

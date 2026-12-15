@@ -1,6 +1,6 @@
 ---
 title: CLI sign-in
-status: draft
+status: approved
 size: small
 criteria:
   - id: AC105

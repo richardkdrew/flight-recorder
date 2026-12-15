@@ -37,6 +37,16 @@ after(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true });
 });
 
+// The SDK finds an Anthropic CLI sign-in through the test process's own environment, not deps.env.
+// Point it at an empty config folder of this file's own, so no test finds the owner's sign-in on the Mac;
+// a test that wants a sign-in points ANTHROPIC_CONFIG_DIR at one of its own (acceptance/sign-in-support.ts).
+const emptyConfigDir = realpathSync(mkdtempSync(join(tmpdir(), "flight-acceptance-config-")));
+made.push(emptyConfigDir);
+process.env.ANTHROPIC_CONFIG_DIR = emptyConfigDir;
+delete process.env.ANTHROPIC_PROFILE;
+delete process.env.ANTHROPIC_FEDERATION_RULE_ID;
+delete process.env.ANTHROPIC_ORGANIZATION_ID;
+
 /** A new empty folder, removed when the test file ends. */
 export function tempDir(): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "flight-acceptance-")));

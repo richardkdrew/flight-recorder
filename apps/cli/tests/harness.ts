@@ -1,9 +1,16 @@
 // What the CLI's tests share: temporary logs, and a run of `flight` against a replay of recorded replies.
 
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll } from "vitest";
+import { afterAll, beforeEach, vi } from "vitest";
 
 import { runCli, type CliDeps } from "../src/cli.ts";
 import { loadDataSet, seed, type DataSetEvent } from "../src/seed.ts";
@@ -17,6 +24,49 @@ afterAll(() => {
 export function tempDir(): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "flight-test-")));
   made.push(dir);
+  return dir;
+}
+
+/**
+ * Makes `dir` the Anthropic SDK's config folder, where it looks for the Anthropic CLI's sign-in, and unsets the
+ * variables that would pick another profile or a federation config. The SDK reads them from `process.env`.
+ */
+export function useConfigDir(dir: string): void {
+  vi.stubEnv("ANTHROPIC_CONFIG_DIR", dir);
+  vi.stubEnv("ANTHROPIC_PROFILE", undefined);
+  vi.stubEnv("ANTHROPIC_FEDERATION_RULE_ID", undefined);
+  vi.stubEnv("ANTHROPIC_ORGANIZATION_ID", undefined);
+}
+
+// Every test starts with an empty config folder, so no test finds the owner's own sign-in.
+const emptyConfigDir = tempDir();
+beforeEach(() => {
+  useConfigDir(emptyConfigDir);
+});
+
+/** The access token of `signInConfigDir()`'s sign-in. */
+export const ACCESS_TOKEN = "sk-ant-oat-test-not-a-real-token";
+
+/** A config folder holding an `ant auth login` sign-in to the default profile, with a token that never expires. */
+export function signInConfigDir(): string {
+  const dir = tempDir();
+  mkdirSync(join(dir, "configs"));
+  mkdirSync(join(dir, "credentials"));
+  writeFileSync(
+    join(dir, "configs", "default.json"),
+    JSON.stringify({ version: "1.0", authentication: { type: "user_oauth" } }),
+  );
+  const credentials = join(dir, "credentials", "default.json");
+  writeFileSync(
+    credentials,
+    JSON.stringify({
+      version: "1.0",
+      type: "oauth_token",
+      access_token: ACCESS_TOKEN,
+    }),
+  );
+  // The SDK refuses a credentials file that others can read or write.
+  chmodSync(credentials, 0o600);
   return dir;
 }
 
@@ -59,6 +109,8 @@ export interface Run {
   readonly stdout: string;
   readonly stderr: string;
   readonly sent: readonly Sent[];
+  /** The headers of every request the replay received, names in lower case. */
+  readonly headers: readonly Readonly<Record<string, string>>[];
 }
 
 function sink() {
@@ -83,6 +135,15 @@ export async function flight(
   > = {},
 ): Promise<Run> {
   const model = replay(responses);
+  const headers: Record<string, string>[] = [];
+  const fetch: typeof globalThis.fetch = (input, init) => {
+    const merged = new Headers(input instanceof Request ? input.headers : {});
+    new Headers(init?.headers).forEach((value, name) => {
+      merged.set(name, value);
+    });
+    headers.push(Object.fromEntries(merged.entries()));
+    return model.fetch(input, init);
+  };
   const stdout = sink();
   const stderr = sink();
   const code = await runCli(argv, {
@@ -92,10 +153,16 @@ export async function flight(
     },
     stdout,
     stderr,
-    fetch: model.fetch,
+    fetch,
     limits: options.limits,
     signal: options.signal,
     stderrIsTerminal: options.stderrIsTerminal,
   });
-  return { code, stdout: stdout.text, stderr: stderr.text, sent: model.sent };
+  return {
+    code,
+    stdout: stdout.text,
+    stderr: stderr.text,
+    sent: model.sent,
+    headers,
+  };
 }

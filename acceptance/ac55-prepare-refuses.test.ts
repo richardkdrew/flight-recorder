@@ -127,10 +127,14 @@ for (const earlier of [false, true]) {
     assertRefused(r, `nothing to prepare: ${r.dataSet} holds no events`);
   });
 
-  test(`AC55 ANTHROPIC_API_KEY unset: flight: ANTHROPIC_API_KEY is not set, exit 1${earlier ? ", an earlier file keeping its bytes" : ""}`, async () => {
+  // AC106 replaces this case's line (cli-sign-in); support.ts gives every acceptance file an empty config folder, so no sign-in.
+  test(`AC55 ANTHROPIC_API_KEY unset and no sign-in: AC106's line, exit 1${earlier ? ", an earlier file keeping its bytes" : ""}`, async () => {
     const setup = prepareSetup();
     const r = await refused(jsonl(PREPARE_LINES), earlier, prepareEnv(setup.dir, false));
-    assertRefused(r, "flight: ANTHROPIC_API_KEY is not set");
+    assertRefused(
+      r,
+      "flight: ANTHROPIC_API_KEY is not set and there is no Anthropic CLI sign-in; set ANTHROPIC_API_KEY or run ant auth login",
+    );
   });
 }
 

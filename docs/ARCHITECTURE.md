@@ -98,6 +98,7 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
   `make pack-core`, run on a release's tagged commit, packs the core, built to JavaScript with `tsc` and with its prompts, as `dist/core/flight-core-<version>.tgz`, named after the tag, and orc's release attaches that tarball to the GitHub release, once its factory change for a project's release files is in, with no step by hand; the site installs it from the release's download URL, checked by its lockfile, and that is the only way the core leaves this repository (ADR 0012).
 - **`apps/cli`:** the `flight` command (`flight ask`, `flight retro`, `flight propose`, `flight seed`, `flight export`, `flight prepare`), over a read-only `node:sqlite` connection (ADR 0002) and the Anthropic SDK's tool runner; `flight propose` opens its issue, and `flight export` reads Flight Recorder's pull requests, through the owner's `gh` login.
   `flight prepare` reads a published data set file into an in-memory database instead of the log (ADR 0010).
+  The model commands use `ANTHROPIC_API_KEY` when it is set; otherwise the client is built with no credential, and the SDK finds the Anthropic CLI's sign-in (`ant auth login`) on its own, under `$ANTHROPIC_CONFIG_DIR` or `~/.config/anthropic`. This is the one place the environment is read outside `config.ts`, by the SDK and not by our code.
 - **`data/synthetic/events.jsonl`:** the synthetic data set, one event per line in the format of orc's own export; `flight seed <file>` writes it into a new log, and the tests and the README's first steps use it.
 - **The published data set,** written by `flight export` (ADR 0008), is kept in the site's repository, as `data/events.jsonl` in `flight-recorder-site`, not in this one.
 - **The prepared answers** (once the owner copies a file to the site): the suggested questions' answers and the retro, written by `flight prepare` from the published data set (ADR 0010).
@@ -115,6 +116,7 @@ The repository follows the owner's `AGENT-APPS.md` and `TYPESCRIPT.md` standards
 - **Read-only.** Flight Recorder never writes to the event log or the factory's code.
   Its one write anywhere is a proposal opened as an issue on the factory repository, by the CLI's code, after the owner has read it and confirmed at a terminal (ADR 0007); the model never has a tool that writes.
   A proposal is something the owner reads and acts on, and the owner merges every factory change.
+  The SDK may refresh an expired Anthropic CLI sign-in and rewrite that sign-in's own credentials file, just as `ant` does; Flight Recorder's code writes nothing there.
   `flight seed` and `flight export` write only the file named on their command line, and never commit it.
 - **Grounded.** Every claim cites event ids or delivery ids, with counts.
   The core checks every citation before an answer is shown: each cited id exists and came from a tool in that same answer, or, in a retro, from the data the core sent.

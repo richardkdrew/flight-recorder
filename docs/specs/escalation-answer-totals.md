@@ -1,6 +1,6 @@
 ---
 title: Escalation answer totals
-status: approved
+status: draft
 size: small
 criteria:
   - id: AC111

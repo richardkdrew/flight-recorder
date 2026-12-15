@@ -90,6 +90,21 @@ export interface FactsSummary {
     | null;
   /** Most escalations first, then by kind; empty when there is none. */
   readonly escalation_kinds: readonly EscalationKind[];
+  /** Each escalation counted once, by the owner's first answer after it; holds no ids, so it is never cut. */
+  readonly escalation_answers: EscalationAnswers;
+}
+
+/** How the owner first answered the escalations of every delivery asked for. */
+export interface EscalationAnswers {
+  /** Escalations with an answer of the owner's after them. */
+  readonly answered: number;
+  /** Escalations with none yet. */
+  readonly unanswered: number;
+  /** One item per first answer: how many escalations it is the first answer after. Most first, then by answer. */
+  readonly answers: readonly {
+    readonly answer: string;
+    readonly escalations: number;
+  }[];
 }
 
 /** One kind of escalation over every delivery asked for. */
@@ -278,6 +293,34 @@ function escalationKinds(
     );
 }
 
+/**
+ * Each escalation's first answer over `deliveries`, as its entry gives it, so a later answer to the same escalation is
+ * never counted and the items add up to `answered`.
+ */
+function escalationAnswers(
+  deliveries: readonly DeliveryFacts[],
+): EscalationAnswers {
+  const byAnswer = new Map<string, number>();
+  let unanswered = 0;
+  for (const { answer } of deliveries.flatMap((d) => d.escalations)) {
+    if (answer === null) unanswered++;
+    else byAnswer.set(answer, (byAnswer.get(answer) ?? 0) + 1);
+  }
+  const answers = [...byAnswer]
+    .map(([answer, escalations]) => ({ answer, escalations }))
+    .sort(
+      (a, b) =>
+        b.escalations - a.escalations ||
+        // By code point, not locale, as escalation_kinds sorts its kinds.
+        (a.answer < b.answer ? -1 : a.answer > b.answer ? 1 : 0),
+    );
+  return {
+    answered: answers.reduce((total, a) => total + a.escalations, 0),
+    unanswered,
+    answers,
+  };
+}
+
 /** What `deliveries` add up to; `logOrder` is every event id of theirs in the log's order. */
 export function summarise(
   deliveries: readonly DeliveryFacts[],
@@ -316,6 +359,7 @@ export function summarise(
           },
     longest_wait: longest,
     escalation_kinds: escalationKinds(deliveries, logOrder),
+    escalation_answers: escalationAnswers(deliveries),
   };
 }
 

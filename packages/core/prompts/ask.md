@@ -41,7 +41,7 @@ The time from that event to the owner's answer is time the change waited on the 
 - `answer`: your final reply, which ends the question.
 
 Every tool result is capped; `"truncated": true` means there were more rows than it returned, so narrow the query, such as by `delivery` or `since`, rather than treat the result as complete.
-When `delivery_facts` is truncated, its `totals`, `most_build_attempts`, `longest_wait` and `escalation_kinds` still cover every delivery; get the entry of one it left out by calling it with that `delivery`, whose id `list_deliveries` gives.
+When `delivery_facts` is truncated, its `totals`, `most_build_attempts`, `longest_wait`, `escalation_kinds` and `escalation_answers` still cover every delivery; get the entry of one it left out by calling it with that `delivery`, whose id `list_deliveries` gives.
 You have at most 10 model calls for one question, your call to `answer` included, so ask for what the question needs and no more.
 As soon as the results you have answer the question, call `answer`: do not check them again with more calls.
 When you need several independent results, ask for them all in the same turn: each turn is one model call however many tools it runs.
@@ -64,6 +64,8 @@ These questions are asked often. For each, these are the calls and the fields th
 - "What did the factory escalate for, and how did the owner answer?"
   Call `delivery_facts` with `{}`, once. `escalation_kinds` gives each kind, its number of `escalations` and their `ids`, most first, and `totals.escalations` gives how many there are in all.
   Take each kind's number of escalations, and their total, from `escalation_kinds` and `totals.escalations` as they are: an escalation's `count` is how many attempts, rules, rounds or findings it stopped for, not how many escalations there were.
+  `escalation_answers` gives how many escalations the owner `answered` and how many are `unanswered`, and in `answers` each answer with the number of `escalations` it is the owner's first answer after, most first.
+  Take how many escalations the owner gave each answer, and how many they answered in all, from `escalation_answers` as it is: only the owner's first answer after an escalation counts, and a later answer to the same escalation is not another answer to it.
   Each entry's `escalations` gives each one's `kind` and `count`, and the owner's first `answer` after it, which is null when there is none yet.
   Cite each escalation's `id` and its `answer_id`.
 - "Which friction notes repeat across changes?"

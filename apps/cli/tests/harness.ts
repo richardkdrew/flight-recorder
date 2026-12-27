@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeEach, vi } from "vitest";
+import { afterAll, beforeEach, onTestFinished, vi } from "vitest";
 
 import { runCli, type CliDeps } from "../src/cli.ts";
 import { loadDataSet, seed, type DataSetEvent } from "../src/seed.ts";
@@ -25,6 +25,27 @@ export function tempDir(): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "flight-test-")));
   made.push(dir);
   return dir;
+}
+
+/** Root reads through permissions, so `pathInLockedDir()`'s folder would not stop it. */
+export const IS_ROOT = process.getuid?.() === 0;
+
+/** A path under a folder that cannot be read until the test ends, alone in a new temporary folder. */
+export function pathInLockedDir(): string {
+  const dir = join(tempDir(), "locked");
+  mkdirSync(dir);
+  chmodSync(dir, 0o000);
+  onTestFinished(() => {
+    chmodSync(dir, 0o700);
+  });
+  return join(dir, "out.json");
+}
+
+/** A path that runs through a file, alone in a new temporary folder. */
+export function pathThroughFile(): string {
+  const file = join(tempDir(), "notes.txt");
+  writeFileSync(file, "notes\n");
+  return join(file, "out.json");
 }
 
 /**

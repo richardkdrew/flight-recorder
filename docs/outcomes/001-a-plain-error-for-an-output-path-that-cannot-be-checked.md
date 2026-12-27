@@ -19,7 +19,7 @@ Not doing: any other change to how either command writes, reads the log or calls
 
 ## Tasks
 
-- [ ] Task (issue, pull requests)
+- [x] #27 The same-file check crashes on an output path it cannot stat (criteria 001.1, 001.2, 001.3)
 
 ## Key decisions
 

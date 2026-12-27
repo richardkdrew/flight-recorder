@@ -748,7 +748,9 @@ async function exportCommand(
 ): Promise<number> {
   const config = loadConfig(deps.env);
   const logPath = log ?? config.defaultLogPath;
-  if (isLogFile(file, logPath)) {
+  const isLog = isLogFile(file, logPath);
+  if (!isLog.ok) return checkFailed(isLog.error, deps);
+  if (isLog.value) {
     deps.stderr.write(
       `flight: ${clean(file)} is the event log or one of its files; flight export writes to another file and has left it unchanged\n`,
     );
@@ -850,7 +852,9 @@ async function prepareCommand(
   let result;
   try {
     // Checked before any request, since the file is replaced at the end.
-    if (isSameFile(file, dataSetPath)) {
+    const isDataSet = isSameFile(file, dataSetPath);
+    if (!isDataSet.ok) return checkFailed(isDataSet.error, deps);
+    if (isDataSet.value) {
       deps.stderr.write(
         `flight: ${clean(file)} is the data set; flight prepare writes to another file and has left it unchanged\n`,
       );
@@ -992,29 +996,75 @@ async function listPullRequests(
   return { ok: true, value: parsed.data };
 }
 
-/**
- * Whether writing `file` would replace the log at `log` or a file SQLite keeps beside it: the same path once
- * resolved, or, where both exist, the same file on disk (a link to it, or another case of its name on a
- * case-insensitive disk).
- */
-export function isLogFile(file: string, log: string): boolean {
-  return ["", "-wal", "-shm", "-journal"].some((suffix) =>
-    isSameFile(file, log + suffix),
+/** A path the file-identity check could not look at, and why. */
+export interface CheckFailure {
+  readonly path: string;
+  readonly message: string;
+}
+
+/** Says on stderr which path could not be checked, and returns the exit code of an expected failure. */
+function checkFailed(failure: CheckFailure, deps: CliDeps): number {
+  deps.stderr.write(
+    `flight: could not check ${clean(failure.path)}: ${oneLine(failure.message)}\n`,
   );
+  return 1;
 }
 
 /**
- * Whether `a` and `b` are one file: the same path once resolved, or, where both exist, the same file on disk
- * (a link to it, or another case of its name on a case-insensitive disk).
+ * Whether writing `file` would replace the log at `log` or a file SQLite keeps beside it: the same path once
+ * resolved, or, where both exist, the same file on disk (a link to it, or another case of its name on a
+ * case-insensitive disk). It fails as `isSameFile` does.
  */
-export function isSameFile(a: string, b: string): boolean {
-  const first = resolve(a);
-  const second = resolve(b);
-  if (first === second) return true;
-  const one = statSync(first, { throwIfNoEntry: false });
-  if (one === undefined) return false;
-  const other = statSync(second, { throwIfNoEntry: false });
-  return other?.dev === one.dev && other.ino === one.ino;
+export function isLogFile(
+  file: string,
+  log: string,
+): Result<boolean, CheckFailure> {
+  for (const suffix of ["", "-wal", "-shm", "-journal"]) {
+    const same = isSameFile(file, log + suffix);
+    if (!same.ok || same.value) return same;
+  }
+  return { ok: true, value: false };
+}
+
+/**
+ * Whether the output path `file` and `other` are one file: the same path once resolved, or, where both exist, the
+ * same file on disk (a link to it, or another case of its name on a case-insensitive disk). It fails when the
+ * system will not say, or when `file` runs through a file, where nothing could be written.
+ */
+export function isSameFile(
+  file: string,
+  other: string,
+): Result<boolean, CheckFailure> {
+  const filePath = resolve(file);
+  const otherPath = resolve(other);
+  if (filePath === otherPath) return { ok: true, value: true };
+  let fileStat;
+  try {
+    // Without `throwIfNoEntry: false`, which hides a path that runs through a file (ENOTDIR) as well as a missing one.
+    fileStat = statSync(filePath);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return { ok: true, value: false };
+    }
+    return cannotCheck(file, error);
+  }
+  try {
+    const otherStat = statSync(otherPath, { throwIfNoEntry: false });
+    return {
+      ok: true,
+      value: otherStat?.dev === fileStat.dev && otherStat.ino === fileStat.ino,
+    };
+  } catch (error) {
+    return cannotCheck(other, error);
+  }
+}
+
+function cannotCheck(
+  path: string,
+  error: unknown,
+): Result<never, CheckFailure> {
+  const message = error instanceof Error ? error.message : String(error);
+  return { ok: false, error: { path, message } };
 }
 
 /**

@@ -32,12 +32,12 @@ type By = "owner" | "chief";
 type Findings = readonly [blocking: number, shouldFix: number, observation: number];
 
 /** Writes one event; its id comes from the project, the outcome and its own label. */
-function event(label: string, time: string, type: string, where: Pick<Event, "project" | "change" | "delivery">, data: Event["data"]): Event {
+export function event(label: string, time: string, type: string, where: Pick<Event, "project" | "change" | "delivery">, data: Event["data"]): Event {
   return { id: hex(`factory ${label}`), time: at(time), type, ...where, source: SOURCE, data: { ...data, session: SESSION } };
 }
 
 /** The writers of one outcome's events, each taking the event's own label, its time and its task. */
-function outcome(project: string, name: string) {
+export function outcome(project: string, name: string) {
   const write = (label: string, time: string, change: string | null, type: string, data: Event["data"]): Event =>
     event(`${project} ${name} ${label}`, time, type, { project, change, delivery: name }, data);
   return {
@@ -216,7 +216,7 @@ const OTHERS: readonly Event[] = [
   }),
 ];
 
-const inLogOrder = (events: readonly Event[]): Event[] => [...events].sort((x, y) => Date.parse(x.time) - Date.parse(y.time));
+export const inLogOrder = (events: readonly Event[]): Event[] => [...events].sort((x, y) => Date.parse(x.time) - Date.parse(y.time));
 
 export const EVENTS_OF: Readonly<Record<string, readonly Event[]>> = {
   [A]: Object.values(A_EVENTS),

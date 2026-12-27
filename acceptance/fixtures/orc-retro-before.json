@@ -1,0 +1,36 @@
+{
+  "flight retro on changes with friction notes": {
+    "code": 0,
+    "requests": 1,
+    "the requests' bodies": "be195d9e0561c8f495c1bb57a2b6964c7bd6c6c6615120986dd07f142848df6c",
+    "stdout": "9ad483404175be4b5fc0b1c1591afd66d0733c5d521880d8320c37d79ed23410",
+    "the gh commands": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "the question": []
+  },
+  "flight retro --since": {
+    "code": 0,
+    "requests": 1,
+    "the requests' bodies": "5fa9b311871b543cf04f0241b947d8dc1a319935e1ac836bb341bfbb74e40ee9",
+    "stdout": "c7f4543ba70aedb8b69373184356066ca0054c6daea67cc12fc16e3ed6a40fe4",
+    "the gh commands": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "the question": []
+  },
+  "flight retro on one accepted change": {
+    "code": 0,
+    "requests": 0,
+    "the requests' bodies": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "stdout": "a0195142bbb83e3aebc50baad4c7e56b64a619a75568f4bd983ee1aee53a44d1",
+    "the gh commands": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "the question": []
+  },
+  "flight propose on changes with friction notes": {
+    "code": 0,
+    "requests": 2,
+    "the requests' bodies": "3c1cd7e4342d9cfa9585185d5ec8e22f470012af05ecf9f9c68f71401ef3590a",
+    "stdout": "9b5a6013b01ee782f97f81807195ed0a4bd66d4ad2ff66ece8ca175139139910",
+    "the gh commands": "c4835926f5ceed770d407033454d5135fbcb98516d797f787956798801f77e68",
+    "the question": [
+      "Open this proposal as an issue on richardkdrew/agentic-orc-factory? [y/N] "
+    ]
+  }
+}

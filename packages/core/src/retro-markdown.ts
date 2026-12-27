@@ -3,8 +3,11 @@
 // control characters are removed, newlines become spaces, Markdown syntax is escaped so it prints as written,
 // and `|` is escaped in table cells.
 
+import { catalogueOf, type RetroTerms } from "./catalogue.ts";
 import { waitedText, type RetroRow } from "./delivery-events.ts";
+import type { FactoryDeliveryFacts } from "./factory-facts.ts";
 import type {
+  FactoryRetroChange,
   RetroChange,
   RetroFacts,
   RetroNote,
@@ -60,17 +63,18 @@ export function day(time: string): string {
 export const plural = (n: number, one: string, many: string): string =>
   `${String(n)} ${n === 1 ? one : many}`;
 
-function title(facts: RetroFacts): string {
+function title(facts: RetroFacts, words: RetroTerms["words"]): string {
   const n = facts.changes.length;
   const since = facts.since === null ? "" : ` since ${facts.since}`;
   const first = facts.changes[0];
   const last = facts.changes.at(-1);
-  if (!first || !last) return `# Retro: no changes accepted${since}`;
+  if (!first || !last)
+    return `# Retro: no ${words.many} ${words.accepted}${since}`;
   const range = `${day(first.accepted.time)} to ${day(last.accepted.time)}`;
   const leftOut = facts.leftOut
     ? `; the ${String(n)} most recent${since}, leaving out older ones`
     : "";
-  return `# Retro: ${plural(n, "change", "changes")} accepted ${range}${leftOut}`;
+  return `# Retro: ${plural(n, words.one, words.many)} ${words.accepted} ${range}${leftOut}`;
 }
 
 function stopCells(row: RetroRow): [string, string] {
@@ -95,13 +99,18 @@ function noteItem(note: RetroNote): string {
   return `- ${text} (${code(note.id)})`;
 }
 
+const noteLines = (notes: readonly RetroNote[]): string[] =>
+  notes.length === 0
+    ? ["Friction notes: none.", ""]
+    : ["Friction notes:", "", ...notes.map(noteItem), ""];
+
 function changeSection(change: RetroChange): string[] {
   const name =
     change.change === null ? "(no change name)" : markdownText(change.change);
   const project =
     change.project === null ? "no project" : markdownText(change.project);
   const c = change.counts;
-  const lines = [
+  return [
     `## ${name} (${project})`,
     "",
     `Delivery ${code(change.delivery)}, accepted ${day(change.accepted.time)} (${code(change.accepted.id)}).`,
@@ -120,22 +129,95 @@ function changeSection(change: RetroChange): string[] {
       return `| ${cells.map(cell).join(" | ")} |`;
     }),
     "",
+    ...noteLines(change.notes),
   ];
-  if (change.notes.length === 0) {
-    lines.push("Friction notes: none.", "");
-  } else {
-    lines.push("Friction notes:", "", ...change.notes.map(noteItem), "");
-  }
-  return lines;
 }
 
 const ids = (cites: readonly string[]): string => cites.map(code).join(", ");
 
+/** What a count rests on, in brackets after it; nothing for a count of 0. */
+const inBrackets = (text: string): string => (text === "" ? "" : ` (${text})`);
+
+/** `owner` or `chief`, as a reader is told it. */
+function whoText(who: string): string {
+  if (who === "owner") return "the Owner";
+  if (who === "chief") return "the Chief";
+  return markdownText(who);
+}
+
+/** A row for each stop: what it was for, who had to decide it, who allowed it, and how long it waited on the Owner. */
+function stopRows({ stops, waits }: FactoryDeliveryFacts): string[] {
+  return stops.map((stop) => {
+    const kinds = stop.kinds.length === 0 ? "" : `: ${stop.kinds.join(", ")}`;
+    const count = stop.count === null ? "" : ` (${String(stop.count)})`;
+    const wait = waits.find((w) => w.stop_id === stop.id);
+    // The Owner's next decision on the task may be another than the one that allowed the stop; then it is named.
+    const answer =
+      wait === undefined || wait.answer_id === stop.allowed_id
+        ? ""
+        : `, until ${markdownText(wait.answer)} ${code(wait.answer_id)}`;
+    const cells = [
+      `${markdownText(`${stop.reason}${kinds}`)}${count}`,
+      code(stop.id),
+      markdownText(stop.task ?? ""),
+      whoText(stop.whose),
+      stop.allowed_by === null ? "no one" : whoText(stop.allowed_by),
+      stop.allowed_id === null ? "" : code(stop.allowed_id),
+      wait === undefined ? "" : `${wait.waited}${answer}`,
+    ];
+    return `| ${cells.map(cell).join(" | ")} |`;
+  });
+}
+
+/** The section of an outcome on the factory's log: its counts, each with its events' ids, and its stops. */
+function outcomeSection({
+  accepted,
+  delivery,
+  facts,
+  notes,
+}: FactoryRetroChange): string[] {
+  const { build_attempts, decisions, reviews, stops, tasks } = facts;
+  const about =
+    tasks.length === 0 ? "" : `, tasks ${tasks.map(markdownText).join(", ")}`;
+  const runs = ids(build_attempts.runs.map((r) => r.id));
+  const rounds = reviews.rounds
+    .map((r) => `${code(r.id)} ${markdownText(r.verdict)}`)
+    .join(", ");
+  return [
+    `## ${markdownText(delivery)}`,
+    "",
+    `Made Complete ${day(accepted.time)} (${code(accepted.id)})${about}.`,
+    "",
+    `- build attempts: ${String(build_attempts.count)}${inBrackets(runs)}`,
+    `- reviews sent back: ${String(reviews.sent_back)}, reviews passed: ${String(reviews.passed)}${inBrackets(rounds)}`,
+    `- findings of these reviews: blocking: ${String(reviews.blocking)}, should fix: ${String(reviews.should_fix)}, observations: ${String(reviews.observation)}`,
+    `- decisions by the Owner: ${String(decisions.owner.count)}${inBrackets(ids(decisions.owner.ids))}`,
+    `- decisions by the Chief: ${String(decisions.chief.count)}${inBrackets(ids(decisions.chief.ids))}`,
+    `- stops: ${String(stops.length)}`,
+    "",
+    ...(stops.length === 0
+      ? []
+      : [
+          "| Stop | Event | Task | To decide | Allowed by | Event | Waited on the Owner |",
+          "|---|---|---|---|---|---|---|",
+          ...stopRows(facts),
+          "",
+        ]),
+    ...noteLines(notes),
+  ];
+}
+
 /** The retro's Markdown, for stdout: the sections are printed whether or not the model's part succeeded. */
 export function renderRetro(result: RetroResult): string {
   const facts = result.ok ? result.value : result.error;
-  const lines = [title(facts), ""];
-  for (const change of facts.changes) lines.push(...changeSection(change));
+  const { words } = catalogueOf(facts).retro;
+  const lines = [
+    title(facts, words),
+    "",
+    ...(facts.catalogue === "factory"
+      ? facts.changes.flatMap(outcomeSection)
+      : facts.changes.flatMap(changeSection)),
+  ];
   if (facts.otherNotes.length > 0) {
     lines.push(
       "## Other friction notes",
@@ -151,11 +233,11 @@ export function renderRetro(result: RetroResult): string {
     } else {
       lines.push("## Causes that repeat", "");
       if (outcome.causes.length === 0) {
-        lines.push("No cause repeats across these changes.");
+        lines.push(`No cause repeats across these ${words.many}.`);
       }
       for (const [i, cause] of outcome.causes.entries()) {
         lines.push(
-          `${String(i + 1)}. ${markdownText(cause.text)} (${plural(cause.changes, "change", "changes")}, ${plural(cause.events, "event", "events")}): ${ids(cause.cites)}`,
+          `${String(i + 1)}. ${markdownText(cause.text)} (${plural(cause.changes, words.one, words.many)}, ${plural(cause.events, "event", "events")}): ${ids(cause.cites)}`,
         );
       }
       lines.push("", "## What went well", "");

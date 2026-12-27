@@ -30,6 +30,13 @@ export function projectMatches(n: number): string {
   return `(${p} IS NULL OR rtrim(project, '/') = ${p} OR substr(rtrim(project, '/'), -length(${p}) - 1) = '/' || ${p})`;
 }
 
+/**
+ * The SQL expression of the field `name` of the event `alias`'s data; null when the data is not JSON. It is a CASE
+ * rather than an AND, which SQLite need not short-circuit, since json_extract throws on malformed JSON.
+ */
+export const dataFieldSql = (alias: string, name: string): string =>
+  `CASE WHEN json_valid(${alias}.data) THEN json_extract(${alias}.data, '$.${name}') END`;
+
 const TRIMMED = "rtrim(project, '/')";
 
 /**

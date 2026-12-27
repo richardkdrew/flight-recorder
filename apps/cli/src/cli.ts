@@ -18,18 +18,22 @@ import {
   ASK_FACTORY_PROMPT_URL,
   ASK_PROMPT_URL,
   exportEvents,
+  FACTORY_REPO,
   FLIGHT_RECORDER_REPO,
   PUBLISHED_PROJECT,
   isDay,
   NO_CAUSE_TO_PROPOSE,
+  ORC_REPO,
   prepareAnswers,
   propose,
+  PROPOSE_FACTORY_PROMPT_URL,
   PROPOSE_PROMPT_URL,
   renderProposal,
   renderProposalNeeds,
   renderRetro,
   retroWithData,
   RETRO_DATA_LIMIT_BYTES,
+  RETRO_FACTORY_PROMPT_URL,
   RETRO_PROMPT_URL,
   sortKeys,
   type AskFailure,
@@ -102,9 +106,6 @@ export type CommandRunner = (
   signal: AbortSignal,
 ) => Promise<CommandResult>;
 
-/** The factory's repository, where a confirmed proposal is opened as an issue (ADR 0007). */
-export const FACTORY_REPO = "richardkdrew/agentic-orc-factory";
-
 /** Seconds `gh` may take to open the issue or list the pull requests. */
 export const GH_TIMEOUT_SECONDS = 60;
 
@@ -117,10 +118,13 @@ const USAGE = `usage: flight ask "<question>" [--log <file>]
 
   ask      answers a question about the factory's deliveries from its event log, which it only reads:
            by default $XDG_STATE_HOME/factory/events.db, or ~/.local/state/factory/events.db
-  retro    prints a Markdown retro of the last 5 accepted changes, or of those accepted since a day
-           in UTC (at most the 20 most recent), from the same log, which it only reads
+  retro    prints a Markdown retro of the last 5 outcomes the Owner made Complete, or of those made
+           Complete since a day in UTC (at most the 20 most recent), from the same log, which it
+           only reads; on a log of orc's it covers accepted changes instead
   propose  prints the same retro, then one proposal for the factory drafted from its causes; at a
-           terminal it asks, and opens it as an issue on ${FACTORY_REPO} only when you answer yes
+           terminal it asks, and only when you answer yes opens it as an issue on
+           ${FACTORY_REPO}, or on ${ORC_REPO}
+           for a log of orc's
   seed     writes the synthetic data set into a new log at <file>
   export   writes ${PUBLISHED_PROJECT}'s own events from orc's log to <file>, private detail removed and each
            linked to its pull request on ${FLIGHT_RECORDER_REPO}; it never commits the file;
@@ -363,6 +367,7 @@ async function runRetro(
       log,
       model: anthropicRunner(apiKey, deps.fetch),
       prompt: readFileSync(RETRO_PROMPT_URL, "utf8"),
+      factoryPrompt: readFileSync(RETRO_FACTORY_PROMPT_URL, "utf8"),
       clock,
       signal: deps.signal,
       limits: deps.limits,
@@ -406,7 +411,9 @@ async function proposeCommand(
         log: opened.value.reader,
         model: anthropicRunner(config.apiKey, deps.fetch),
         prompt: readFileSync(RETRO_PROMPT_URL, "utf8"),
+        factoryPrompt: readFileSync(RETRO_FACTORY_PROMPT_URL, "utf8"),
         proposePrompt: readFileSync(PROPOSE_PROMPT_URL, "utf8"),
+        factoryProposePrompt: readFileSync(PROPOSE_FACTORY_PROMPT_URL, "utf8"),
         clock,
         signal: deps.signal,
         limits: deps.limits,
@@ -453,7 +460,7 @@ async function offerIssue(
     return 0;
   }
   deps.stderr.write(
-    `Open this proposal as an issue on ${FACTORY_REPO}? [y/N] `,
+    `Open this proposal as an issue on ${drafted.repository}? [y/N] `,
   );
   let answer: string | null;
   try {
@@ -489,7 +496,7 @@ async function openIssue(
     "issue",
     "create",
     "--repo",
-    FACTORY_REPO,
+    drafted.repository,
     "--title",
     drafted.title,
     "--body-file",

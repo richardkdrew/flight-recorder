@@ -17,7 +17,7 @@ Pitch: the factory built the thing that critiques the factory.
 The factory keeps one SQLite file, `$XDG_STATE_HOME/factory/events.db` (by default `~/.local/state/factory/events.db`), for every project it builds.
 orc, the factory before it, kept its own at `$XDG_STATE_HOME/orc/events.db`, which no longer grows.
 With no `--log`, `flight ask`, `flight retro` and `flight propose` read the factory's log, and `flight export` reads orc's.
-The core counts only orc's events so far, the ones described here, whichever log it reads.
+The core counts each with its own catalogue; the events described here are orc's, and the factory's are under "The two catalogues".
 orc's log has one table, and rows are only ever added:
 
 ```sql
@@ -64,16 +64,19 @@ The core reads both, each through its own catalogue (ADR 0013):
 
 - **A catalogue says what an event is:** a build attempt, a review, a stop or a decision, how a delivery is named, and how the tools describe the log to the model.
   `orc-catalogue.ts` and `factory-catalogue.ts` are the only files of the core that name an event type, which a unit test checks (`apps/cli/tests/factory-log.test.ts`).
-- **The log chooses:** `flight ask` asks once, before any request, whether the log holds an event whose type starts `factory.`, and reads it with the factory's catalogue if so, with orc's otherwise.
+- **The log chooses:** `flight ask`, `flight retro` and `flight propose` each ask once, before any request, whether the log holds an event whose type starts `factory.`, and read it with the factory's catalogue if so, with orc's otherwise.
   `flight prepare` always uses orc's, since the published data set is orc's history.
 - **orc's catalogue is deprecated:** it gets no new count, field or tool, and what it gives stays as it is, byte for byte.
 - **On the factory's log** every tool and the citation check read only the types the factory still writes; retired types and orc's are as if they were not there.
   A delivery is one project's outcome, named `<project>/<outcome>`, such as `flight-recorder/001-a-plain-error`, the name the tools take and return and an answer cites; its changes are its tasks, by issue number; an eval's events belong to none.
 - **Its facts** are build attempts (builder runs), reviews with their findings, stops with who allowed each, the Owner's and the Chief's decisions, and the waits on the Owner, each with its event ids (`factory-facts.ts`).
   A build attempt's events, a stop's allowance and a wait are matched within one task, since an outcome's tasks can be built at the same time.
-- **Each catalogue has its own instructions:** `prompts/ask.md` for orc's, `prompts/ask-factory.md` for the factory's; the runtime passes both, and the core uses the one its catalogue names.
-
-Not yet: `flight retro` and `flight propose` still count orc's events alone, whatever the log holds.
+- **A retro of the factory's log** covers the outcomes the Owner made Complete: the last 5, or those since `--since`, at most 20.
+  An outcome is covered when its latest change of status is `complete` by the Owner, so one reopened since is left out until it is made Complete again.
+  Each outcome's section prints its facts, the same ones the model receives, and a friction note's text is its `title`.
+- **Each catalogue names its factory's repository,** where a confirmed proposal is opened: `richardkdrew/agentic-software-factory-v3` from the factory's log, `richardkdrew/agentic-orc-factory` from orc's.
+- **Each catalogue has its own instructions:** `prompts/ask.md`, `prompts/retro.md` and `prompts/propose.md` for orc's, and `ask-factory.md`, `retro-factory.md` and `propose-factory.md` beside them for the factory's; the runtime passes both, and the core uses the one its catalogue names.
+  A runtime that leaves the factory's out can read only a log of orc's: on the factory's, the core stops before any request.
 
 ## The factory's flow, as the app must describe it
 
@@ -110,7 +113,7 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
 - A retro is the exception (ADR 0004): the code builds each change's section from fixed queries, and the model, in one call, writes only the causes that repeat and what went well over the events the code chose and each change's delivery facts, from which it takes every number; the core checks their citations and counts them.
   Its one tool is `answer`, whose input is that reply, and a reply withheld or not in the expected form is asked for once more, with every check (ADR 0011).
   A verdict orc records beside a decision shares the decision's row in the change's table.
-- A proposal (ADR 0007) is one more call with no tools after a retro, over the causes it printed and the events they cite; the core checks that it cites only ids those causes cite and holds no covered change's name, no project in the log, no filesystem path and no email address, and the CLI opens it as an issue only when the owner confirms.
+- A proposal (ADR 0007) is one more call with no tools after a retro, over the causes it printed and the events they cite; the core checks that it cites only ids those causes cite and holds no covered change's or outcome's name, no project in the log, no filesystem path and no email address, and the CLI opens it as an issue only when the owner confirms.
 
 ## Parts
 
@@ -136,7 +139,7 @@ Renaming a job makes every change fail its checks, since orc counts a missing jo
 The repository follows the owner's `AGENT-APPS.md` and `TYPESCRIPT.md` standards; these are the rules that matter most here.
 
 - **Read-only.** Flight Recorder never writes to the event log or the factory's code.
-  Its one write anywhere is a proposal opened as an issue on the factory repository, by the CLI's code, after the owner has read it and confirmed at a terminal (ADR 0007); the model never has a tool that writes.
+  Its one write anywhere is a proposal opened as an issue on the repository of the factory that wrote the log, by the CLI's code, after the owner has read it and confirmed at a terminal (ADR 0007); the model never has a tool that writes.
   A proposal is something the owner reads and acts on, and the owner merges every factory change.
   The SDK may refresh an expired Anthropic CLI sign-in and rewrite that sign-in's own credentials file, just as `ant` does; Flight Recorder's code writes nothing there.
   `flight seed` and `flight export` write only the file named on their command line, and never commit it.

@@ -18,6 +18,7 @@ import {
   type LimitOverrides,
   type ModelRequest,
   type ModelRunner,
+  type RetroChange,
   type RetroResult,
 } from "@flight/core";
 
@@ -134,6 +135,13 @@ async function run(
 const facts = (result: RetroResult) =>
   result.ok ? result.value : result.error;
 
+/** The sections of a retro on orc's log. */
+function changesOf(result: RetroResult): readonly RetroChange[] {
+  const found = facts(result);
+  if (found.catalogue === "factory") throw new Error("not a log of orc's");
+  return found.changes;
+}
+
 describe("isDay", () => {
   test.each(["2026-11-01", "2024-02-29", "2026-12-31"])("%s is a day", (d) => {
     expect(isDay(d)).toBe(true);
@@ -163,7 +171,7 @@ describe("the change sections", () => {
     const { result } = await run([
       c.decided("2026-11-01T10:00:00", "accepted"),
     ]);
-    const [change] = facts(result).changes;
+    const [change] = changesOf(result);
     expect(change?.rows).toEqual([
       {
         stop: { kind: "none" },
@@ -185,7 +193,7 @@ describe("the change sections", () => {
       c.command("2026-11-01T10:00:00", "build", "succeeded"),
       c.decided("2026-11-01T12:05:00", "accepted"),
     ]);
-    const rows = facts(result).changes[0]?.rows;
+    const rows = changesOf(result)[0]?.rows;
     expect(rows?.map((r) => r.stop.kind)).toEqual(["escalated", "command"]);
     expect(rows?.map((r) => r.waitedMinutes)).toEqual([30, 125]);
   });
@@ -205,7 +213,8 @@ describe("the change sections", () => {
       const { result } = await run(events, [
         finalReply({ kind: "not_enough_data", needs: "more" }),
       ]);
-      const { changes, otherNotes } = facts(result);
+      const changes = changesOf(result);
+      const { otherNotes } = facts(result);
       return {
         c: changes.find((x) => x.change === "earlier")?.notes.map((n) => n.id),
         d: changes.find((x) => x.change === "tied")?.notes.map((n) => n.id),

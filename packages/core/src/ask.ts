@@ -6,6 +6,7 @@ import { checkCitations, type CitationFailure } from "./citations.ts";
 import { resolveLimits, type LimitOverrides } from "./limits.ts";
 import type { LogReader } from "./log.ts";
 import { ModelReply, replyText, type ModelRunner } from "./model.ts";
+import { promptFor } from "./prompt.ts";
 import { ANSWER_TOOL, answerTool, checkReply, parseReply } from "./reply.ts";
 import type { Result } from "./result.ts";
 import { assertPriced, costUsd, type Spending } from "./spending.ts";
@@ -141,15 +142,6 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** The instructions for a log read with `catalogue`; none for the factory's is a bug in the caller. */
-function promptFor(catalogue: Catalogue, deps: AskDeps): string {
-  if (catalogue.kind === "orc") return deps.prompt;
-  if (deps.factoryPrompt === undefined) {
-    throw new Error("the log is the factory's, and no factoryPrompt was given");
-  }
-  return deps.factoryPrompt;
-}
-
 /** Answers `question` from the log, read with the catalogue the log chooses (ADR 0013). */
 export async function ask(
   question: string,
@@ -168,7 +160,12 @@ export async function askWith(
   assertPriced(model, deps.spending);
   const limits = resolveLimits(deps.limits);
   const started = deps.clock();
-  const prompt = promptFor(catalogue, deps);
+  const prompt = promptFor(
+    catalogue,
+    deps.prompt,
+    deps.factoryPrompt,
+    "factoryPrompt",
+  );
   const promptHash = await sha256(prompt);
   const deadline = AbortSignal.timeout(limits.timeoutSeconds * 1000);
   const signal = deps.signal

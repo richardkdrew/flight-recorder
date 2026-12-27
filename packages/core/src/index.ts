@@ -1,5 +1,5 @@
 // The public entry of @flight/core: the agent that answers questions about the factory's event log,
-// the retro over its latest accepted changes, the one proposal drafted from a retro's causes, the curated
+// the retro over its latest accepted deliveries, the one proposal drafted from a retro's causes, the curated
 // export of Flight Recorder's own events, and the site's prepared answers over that export.
 
 export { ask, MODEL } from "./ask.ts";
@@ -11,6 +11,8 @@ export type {
   AskStep,
 } from "./ask.ts";
 export type { CitationFailure } from "./citations.ts";
+export { FACTORY_REPO } from "./factory-catalogue.ts";
+export type { FactoryDeliveryFacts } from "./factory-facts.ts";
 export {
   BYTE_CAP,
   DEFAULT_LIMITS,
@@ -25,6 +27,7 @@ export type { LimitOverrides, Limits } from "./limits.ts";
 export type { RetroCounts, RetroRow, RetroStop } from "./delivery-events.ts";
 export { projectName } from "./log.ts";
 export type { ModelRequest, ModelRunner, RunnableTool } from "./model.ts";
+export { ORC_REPO } from "./orc-catalogue.ts";
 export { ANSWER_TOOL, Reply, REPLY_JSON_SCHEMA } from "./reply.ts";
 export type { LogReader, SqlValue } from "./log.ts";
 export type { Result } from "./result.ts";
@@ -35,6 +38,9 @@ export {
   retroWithData,
 } from "./retro.ts";
 export type {
+  FactoryRetroChange,
+  FactoryRetroFacts,
+  OrcRetroFacts,
   RetroCause,
   RetroChange,
   RetroDeps,
@@ -99,9 +105,15 @@ export type {
 } from "./prepare.ts";
 export { sortKeys } from "./sort-keys.ts";
 
-/** Where the proposal's prompt lives; the entry point reads it and passes its text to `propose`. */
+/** Where the proposal's prompt for a log of orc's lives; the entry point reads it and passes its text to `propose`. */
 export const PROPOSE_PROMPT_URL = new URL(
   "../prompts/propose.md",
+  import.meta.url,
+);
+
+/** Where the proposal's prompt for the factory's log lives; it goes to `propose` as `factoryProposePrompt`. */
+export const PROPOSE_FACTORY_PROMPT_URL = new URL(
+  "../prompts/propose-factory.md",
   import.meta.url,
 );
 
@@ -114,5 +126,11 @@ export const ASK_FACTORY_PROMPT_URL = new URL(
   import.meta.url,
 );
 
-/** Where the retro's prompt lives; the entry point reads it and passes its text to `retro`. */
+/** Where the retro's prompt for a log of orc's lives; the entry point reads it and passes its text to `retro`. */
 export const RETRO_PROMPT_URL = new URL("../prompts/retro.md", import.meta.url);
+
+/** Where the retro's prompt for the factory's log lives; it goes to `retro` and `propose` as `factoryPrompt`. */
+export const RETRO_FACTORY_PROMPT_URL = new URL(
+  "../prompts/retro-factory.md",
+  import.meta.url,
+);

@@ -2,6 +2,7 @@
 // printed section without its heading, so what the owner reads is what is posted. The model's text goes
 // through markdownText(), as a retro's causes do; the issue's title is plain text on one line.
 
+import { catalogueOf } from "./catalogue.ts";
 import type { Proposal } from "./propose.ts";
 import { code, day, markdownText, oneLine, plural } from "./retro-markdown.ts";
 
@@ -21,6 +22,8 @@ export interface RenderedProposal {
   readonly title: string;
   /** The issue's body: the section without its heading line and the blank lines around it. */
   readonly body: string;
+  /** Where the issue is opened: the repository of the factory whose log the proposal rests on. */
+  readonly repository: string;
 }
 
 /**
@@ -35,7 +38,9 @@ export function issueTitle(text: string): string {
 export function renderProposal(proposal: Proposal): RenderedProposal {
   const title = issueTitle(proposal.title);
   const d = proposal.drafted;
-  const counts = `${plural(proposal.changes, "change", "changes")}, ${plural(proposal.events, "event", "events")}`;
+  const { repository, retro } = catalogueOf(proposal);
+  const { one, many, accepted } = retro.words;
+  const counts = `${plural(proposal.changes, one, many)}, ${plural(proposal.events, "event", "events")}`;
   const body = [
     `The problem: ${markdownText(proposal.problem)}`,
     "",
@@ -43,11 +48,12 @@ export function renderProposal(proposal: Proposal): RenderedProposal {
     "",
     `Rests on (${counts}): ${proposal.cites.map(code).join(", ")}`,
     "",
-    `Drafted by Flight Recorder (${code(d.model)}, prompt ${code(d.promptHash.slice(0, 12))}) from a retro of ${plural(d.changes, "change", "changes")} accepted ${day(d.firstAccepted)} to ${day(d.lastAccepted)}; the ids are events in the factory's log.`,
+    `Drafted by Flight Recorder (${code(d.model)}, prompt ${code(d.promptHash.slice(0, 12))}) from a retro of ${plural(d.changes, one, many)} ${accepted} ${day(d.firstAccepted)} to ${day(d.lastAccepted)}; the ids are events in the factory's log.`,
   ].join("\n");
   return {
     markdown: `## Proposal: ${markdownText(title)}\n\n${body}\n`,
     title,
     body,
+    repository,
   };
 }

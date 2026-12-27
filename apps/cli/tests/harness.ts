@@ -125,6 +125,28 @@ export function event(
   };
 }
 
+/**
+ * An event of the factory's, its type without `factory.`: about task 7 of alpha-shop's 001-x on 2026-12-01 at
+ * `HH:MM`, unless `fields` say otherwise.
+ */
+export function factoryEvent(
+  id: string,
+  time: string,
+  type: string,
+  data: Record<string, unknown> = {},
+  fields: Partial<DataSetEvent> = {},
+): DataSetEvent {
+  return event(id, {
+    time: `2026-12-01T${time}:00+00:00`,
+    type: `factory.${type}`,
+    change: "7",
+    delivery: "001-x",
+    source: "/factory",
+    data,
+    ...fields,
+  });
+}
+
 export interface Run {
   readonly code: number;
   readonly stdout: string;

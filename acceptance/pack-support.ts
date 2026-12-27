@@ -10,8 +10,9 @@ import { basename, join, relative } from "node:path";
 
 import { ROOT, tempDir } from "./support.ts";
 
-/** Never copied: git's own data, the installed packages, built output, and other changes' worktrees. */
-const SKIP = new Set([".git", "node_modules", "dist", ".worktrees"]);
+/** Never copied: git's own data, the installed packages, built output, other changes' worktrees, and the factory's own cache,
+ * which git ignores and whose npm logs come and go while the tests run. */
+const SKIP = new Set([".git", "node_modules", "dist", ".worktrees", ".factory-cache"]);
 
 /** The longest a `make pack-core` may take: a tsc run over the core and an npm pack, with a wide margin. */
 export const PACK_LIMIT_MS = 180_000;
@@ -119,7 +120,13 @@ export function extract(tarball: string): string {
   return dir;
 }
 
-/** The files the tarball must hold for `repo`: package.json, LICENSE, the three prompts, and a .js and .d.ts per source. */
+/** The core's prompts in `repo`: ask.md, propose.md and retro.md, and any other it holds (outcome 002 adds the factory's). */
+export function corePrompts(repo: string): string[] {
+  const held = filesUnder(join(repo, "packages", "core", "prompts"));
+  return [...new Set(["ask.md", "propose.md", "retro.md", ...held])].sort();
+}
+
+/** The files the tarball must hold for `repo`: package.json, LICENSE, every prompt, and a .js and .d.ts per source. */
 export function expectedEntries(repo: string): string[] {
   const src = join(repo, "packages", "core", "src");
   const sources = filesUnder(src).filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts"));
@@ -127,9 +134,7 @@ export function expectedEntries(repo: string): string[] {
   return [
     "package/package.json",
     "package/LICENSE",
-    "package/prompts/ask.md",
-    "package/prompts/propose.md",
-    "package/prompts/retro.md",
+    ...corePrompts(repo).map((f) => `package/prompts/${f}`),
     ...sources.flatMap((f) => {
       const base = f.slice(0, -".ts".length);
       return [`package/dist/${base}.js`, `package/dist/${base}.d.ts`];

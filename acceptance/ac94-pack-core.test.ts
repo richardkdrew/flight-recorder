@@ -4,13 +4,14 @@
 // tarball holds exactly `package/package.json`, `package/LICENSE`, `package/prompts/ask.md`, `package/prompts/propose.md`,
 // `package/prompts/retro.md` (each prompt byte for byte the commit's), and one `.js` and one `.d.ts` under
 // `package/dist/` for each `.ts` file in `packages/core/src/`; two runs on the same commit give byte-identical tarballs.
+// Outcome 002 adds the factory catalogue's prompts beside those three, and the tarball holds them the same way.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { PACK_LIMIT_MS, expectedEntries, extract, git, packCore, repoCopy, show, tarList } from "./pack-support.ts";
+import { PACK_LIMIT_MS, corePrompts, expectedEntries, extract, git, packCore, repoCopy, show, tarList } from "./pack-support.ts";
 
 const LIMIT = { timeout: 3 * PACK_LIMIT_MS };
 
@@ -39,7 +40,7 @@ test("AC94 the version is the tag without its v, with a non-version tag beside i
   assert.ok(existsSync(join(repo, "dist", "core", "flight-core-12.3.45.tgz")), show("make pack-core", ran));
 });
 
-test("AC94 the tarball holds exactly package.json, LICENSE, the three prompts byte for byte, and a .js and a .d.ts for each core source", LIMIT, async () => {
+test("AC94 the tarball holds exactly package.json, LICENSE, every core prompt byte for byte, and a .js and a .d.ts for each core source", LIMIT, async () => {
   const repo = repoCopy();
   git(repo, "tag", "v0.7.0");
   const ran = packCore(repo);
@@ -47,7 +48,7 @@ test("AC94 the tarball holds exactly package.json, LICENSE, the three prompts by
   const tarball = join(repo, "dist", "core", "flight-core-0.7.0.tgz");
   assert.deepEqual(tarList(tarball), expectedEntries(repo), "the tarball's files");
   const dir = extract(tarball);
-  for (const prompt of ["ask.md", "propose.md", "retro.md"]) {
+  for (const prompt of corePrompts(repo)) {
     const packed = readFileSync(join(dir, "package", "prompts", prompt));
     // The working tree is clean, so its prompt is the commit's.
     const committed = readFileSync(join(repo, "packages", "core", "prompts", prompt));

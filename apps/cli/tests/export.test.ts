@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -29,7 +30,15 @@ import {
 } from "../src/cli.ts";
 import type { DataSetEvent } from "../src/seed.ts";
 import { openLog } from "../src/sqlite-log.ts";
-import { event, hex32, makeLog, tempDir } from "./harness.ts";
+import {
+  event,
+  hex32,
+  IS_ROOT,
+  makeLog,
+  pathInLockedDir,
+  pathThroughFile,
+  tempDir,
+} from "./harness.ts";
 
 const FR = "/Users/someone/Work/flight-recorder";
 const OTHER = "/Users/someone/Work/tide-tables";
@@ -492,12 +501,46 @@ describe("flight export", () => {
 
   test("isLogFile tells the log and its files from another file beside it", () => {
     const log = makeLog(EVENTS);
-    expect(isLogFile(log, log)).toBe(true);
-    expect(isLogFile(`${log}-shm`, log)).toBe(true);
-    expect(isLogFile(`${log}-journal`, log)).toBe(true);
-    expect(isLogFile(join(dirname(log), "events.jsonl"), log)).toBe(false);
-    expect(isLogFile(`${log}.jsonl`, log)).toBe(false);
+    const yes = { ok: true, value: true };
+    const no = { ok: true, value: false };
+    expect(isLogFile(log, log)).toEqual(yes);
+    expect(isLogFile(`${log}-shm`, log)).toEqual(yes);
+    expect(isLogFile(`${log}-journal`, log)).toEqual(yes);
+    expect(isLogFile(join(dirname(log), "events.jsonl"), log)).toEqual(no);
+    expect(isLogFile(`${log}.jsonl`, log)).toEqual(no);
   });
+
+  async function expectCannotCheck(out: string, code: string): Promise<void> {
+    const run = await flightExport(["export", out, "--log", makeLog(EVENTS)]);
+    expect(run.code).toBe(1);
+    expect(run.stderr).toMatch(/^[^\n]*\n$/);
+    expect(run.stderr).toContain(`flight: could not check ${out}: ${code}`);
+    expect(run.stdout).toBe("");
+    expect(run.calls).toEqual([]);
+    expect(readdirSync(dirname(dirname(out)))).toHaveLength(1);
+  }
+
+  test.skipIf(IS_ROOT)(
+    "a file under a folder that cannot be read is said on stderr, and gh is never run",
+    () => expectCannotCheck(pathInLockedDir(), "EACCES"),
+  );
+
+  test("a file whose path runs through a file is said on stderr, and gh is never run", () =>
+    expectCannotCheck(pathThroughFile(), "ENOTDIR"));
+
+  test.skipIf(IS_ROOT)(
+    "a log that cannot be checked is the path named, and the file that exists is unchanged",
+    async () => {
+      const out = join(tempDir(), "events.jsonl");
+      writeFileSync(out, "an earlier export\n");
+      const log = pathInLockedDir();
+      const run = await flightExport(["export", out, "--log", log]);
+      expect(run.code).toBe(1);
+      expect(run.stderr).toContain(`flight: could not check ${log}: EACCES`);
+      expect(run.calls).toEqual([]);
+      expect(readFileSync(out, "utf8")).toBe("an earlier export\n");
+    },
+  );
 
   test("a log that is missing is said on stderr, and gh is never run", async () => {
     const out = join(tempDir(), "events.jsonl");

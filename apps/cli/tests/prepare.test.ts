@@ -9,7 +9,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, test } from "vitest";
 import * as z from "zod";
 
@@ -26,7 +26,15 @@ import {
 import { isSameFile } from "../src/cli.ts";
 import { linesOf, openDataSet, parseLine } from "../src/data-set.ts";
 import { anthropicRunner } from "../src/model.ts";
-import { API_KEY, flight, hex32, tempDir } from "./harness.ts";
+import {
+  API_KEY,
+  flight,
+  hex32,
+  IS_ROOT,
+  pathInLockedDir,
+  pathThroughFile,
+  tempDir,
+} from "./harness.ts";
 import {
   answerCall,
   finalReply,
@@ -600,6 +608,25 @@ describe("flight prepare", () => {
     expect(run.stderr).toContain("is the data set");
   });
 
+  async function expectCannotCheck(out: string, code: string): Promise<void> {
+    const dataSet = writeDataSet(jsonl(LINES));
+    const run = await flight(["prepare", dataSet, out], FULL);
+    expect(run.code).toBe(1);
+    expect(run.sent).toHaveLength(0);
+    expect(run.stderr).toMatch(/^[^\n]*\n$/);
+    expect(run.stderr).toContain(`flight: could not check ${out}: ${code}`);
+    expect(run.stdout).toBe("");
+    expect(readdirSync(dirname(dirname(out)))).toHaveLength(1);
+  }
+
+  test.skipIf(IS_ROOT)(
+    "a file under a folder that cannot be read is said on stderr, sending nothing",
+    () => expectCannotCheck(pathInLockedDir(), "EACCES"),
+  );
+
+  test("a file whose path runs through a file is said on stderr, sending nothing", () =>
+    expectCannotCheck(pathThroughFile(), "ENOTDIR"));
+
   test("it takes exactly two files and no flags", async () => {
     const dataSet = writeDataSet(jsonl(LINES));
     for (const argv of [
@@ -622,10 +649,12 @@ test("isSameFile finds one file by its resolved path or a hard link, and tells t
   writeFileSync(a, "x");
   linkSync(a, join(dir, "b"));
   writeFileSync(join(dir, "c"), "x");
-  expect(isSameFile(a, join(dir, ".", "a"))).toBe(true);
-  expect(isSameFile(join(dir, "b"), a)).toBe(true);
-  expect(isSameFile(join(dir, "c"), a)).toBe(false);
-  expect(isSameFile(join(dir, "missing"), a)).toBe(false);
+  const yes = { ok: true, value: true };
+  const no = { ok: true, value: false };
+  expect(isSameFile(a, join(dir, ".", "a"))).toEqual(yes);
+  expect(isSameFile(join(dir, "b"), a)).toEqual(yes);
+  expect(isSameFile(join(dir, "c"), a)).toEqual(no);
+  expect(isSameFile(join(dir, "missing"), a)).toEqual(no);
 });
 
 describe("the ask prompt and the suggested questions (issue #9)", () => {

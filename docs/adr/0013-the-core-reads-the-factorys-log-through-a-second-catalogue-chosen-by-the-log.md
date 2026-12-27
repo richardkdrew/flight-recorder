@@ -1,6 +1,7 @@
 # 0013: The core reads the factory's log through a second catalogue, chosen by the log
 
-Status: proposed
+Status: accepted
+Decided by: Richard Drew
 Date: 2026-12-27
 
 ## Context

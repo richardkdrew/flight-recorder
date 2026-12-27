@@ -1,6 +1,7 @@
 # 0011: Every retro takes its reply from the `answer` tool, over each change's delivery facts, and is asked once more when its reply fails
 
-Status: proposed
+Status: accepted
+Decided by: Richard Drew
 Date: 2026-12-12
 Supersedes: the part of 0004 that says the retro's request offers no tools, and the part of 0010 that says `flight retro` and `flight propose` still offer none
 

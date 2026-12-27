@@ -1,0 +1,126 @@
+// The factory's catalogue (ADR 0013): the event types docs/events.md of richardkdrew/agentic-software-factory-v3
+// lists as written. A delivery is one project's outcome, `<project>/<outcome>`, and its changes are its tasks.
+
+import type { Decider, FactoryCatalogue } from "./catalogue.ts";
+import { field, type LogEvent } from "./delivery-events.ts";
+import { PROJECT_NAME_SQL } from "./log.ts";
+
+const AGENT_FINISHED = "factory.agent.finished.v2";
+const CHECKS_RECORDED = "factory.checks.recorded.v2";
+const REVIEW_RECORDED = "factory.review.recorded.v2";
+const TASK_STOPPED = "factory.task.stopped.v1";
+const DECISION_MADE = "factory.decision.made.v2";
+
+/**
+ * The types the factory writes. Every other type in its log, whether it is no longer written, orc's or one this list
+ * has not learnt, is left out of everything the tools return.
+ */
+const WRITTEN_TYPES: readonly string[] = [
+  AGENT_FINISHED,
+  CHECKS_RECORDED,
+  "factory.command.finished.v1",
+  DECISION_MADE,
+  "factory.eval.finished.v2",
+  "factory.friction.noted.v1",
+  "factory.outcome.created.v1",
+  "factory.outcome.status_changed.v1",
+  REVIEW_RECORDED,
+  "factory.session.started.v1",
+  "factory.task.created.v1",
+  "factory.task.merged.v2",
+  "factory.task.pushed.v2",
+  TASK_STOPPED,
+  "factory.tests.frozen.v2",
+];
+
+/** The written events, each `delivery` as `<project>/<outcome>`; an eval's events, and those with no project, have none. */
+const EVENTS_SQL = `(
+SELECT seq, id, time, type, project, change,
+       CASE WHEN substr(project, 1, 5) <> 'eval:' THEN ${PROJECT_NAME_SQL} || '/' || delivery END AS delivery,
+       source, data
+  FROM events
+ WHERE type IN (${WRITTEN_TYPES.map((type) => `'${type}'`).join(", ")}))`;
+
+const isReview = (e: LogEvent): boolean => e.type === REVIEW_RECORDED;
+
+const isSentBackReview = (e: LogEvent): boolean =>
+  isReview(e) && e.data["verdict"] === "changes_requested";
+
+const isPassedReview = (e: LogEvent): boolean =>
+  isReview(e) && e.data["verdict"] === "pass";
+
+const isStop = (e: LogEvent): boolean => e.type === TASK_STOPPED;
+
+const isDecision = (e: LogEvent): boolean => e.type === DECISION_MADE;
+
+function whatHappened(e: LogEvent): string | null {
+  if (e.type === CHECKS_RECORDED && e.data["passed"] === false)
+    return "checks failed";
+  if (isSentBackReview(e)) return "review sent back";
+  if (isPassedReview(e)) return "review passed";
+  if (isStop(e)) return `stopped: ${field(e, "reason")}`;
+  if (isDecision(e)) return `${field(e, "by")}: ${field(e, "decision")}`;
+  return null;
+}
+
+export const factoryCatalogue: FactoryCatalogue = {
+  kind: "factory",
+  events: EVENTS_SQL,
+  wording: {
+    fields: [
+      { name: "id", meaning: "the event's id, 32 hex characters; cite it" },
+      { name: "time", meaning: "when it happened, ISO 8601 in UTC" },
+      { name: "type", meaning: `what happened, such as ${AGENT_FINISHED}` },
+      {
+        name: "project",
+        meaning: "the project's folder name; eval:<name> for an eval",
+      },
+      {
+        name: "change",
+        meaning:
+          "the task's issue number; null for an event about the whole outcome or about none",
+      },
+      {
+        name: "delivery",
+        meaning:
+          "the project and its outcome, <project>/<outcome>; cite it; null for an event that belongs to no outcome",
+      },
+      { name: "source", meaning: "what recorded it" },
+      {
+        name: "data",
+        meaning: "the event's own fields, which depend on its type",
+      },
+    ],
+    sourcesKey: "sources",
+    delivery: {
+      // A folder's name and an outcome's file name, each at most 255 characters, and the slash between them.
+      maxLength: 511,
+      read: "The delivery's name, <project>/<outcome>.",
+      facts: "Only this delivery, by its name, <project>/<outcome>.",
+    },
+    source: {
+      deliveries: "Only deliveries with an event from this source.",
+      events: "Only events from this source.",
+    },
+    describeLog:
+      "Describes the event log: its fields, its event types with their counts and data fields, the number of events and deliveries, the first and last time, and the sources that recorded them.",
+    listDeliveries:
+      "Lists deliveries, oldest first: each one's id, which is its name, <project>/<outcome>, its project, tasks by issue number, first and last time, sources, and event counts by type.",
+    deliveryFacts:
+      "Counts each delivery's build attempts, reviews and their findings, stops and who allowed them, decisions of the Owner and of the Chief, and waits on the Owner, oldest delivery first, each with the event ids to cite, and their totals; {} covers every delivery.",
+    factsNeverCut:
+      "the totals, most_build_attempts, longest_wait, stop_reasons and stop_kinds",
+  },
+  isBuildAttempt: (e) =>
+    e.type === AGENT_FINISHED && e.data["role"] === "builder",
+  whatHappened,
+  // An outcome's tasks can be built at the same time.
+  changeOf: (e) => e.change,
+  isReview,
+  isSentBackReview,
+  isPassedReview,
+  isStop,
+  isOwnersStop: (e) => isStop(e) && e.data["whose"] === "owner",
+  isDecisionBy: (e, by: Decider) => isDecision(e) && e.data["by"] === by,
+  isAllowed: (e) => isDecision(e) && e.data["decision"] === "allowed",
+};

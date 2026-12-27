@@ -1,8 +1,15 @@
-// One delivery's events, and what the core counts and times from them: its build attempts and reviews, and the
-// owner's answers with the stop before each. The retro and the `delivery_facts` tool both read deliveries through
-// here, so there is one definition of each and the two always agree.
+// One delivery's events, and what the core counts and times from them: its build attempts and reviews, its stops, and
+// the owner's answers and decisions. What an event is comes from the catalogue in force (ADR 0013). The retro and the
+// `delivery_facts` tool both read deliveries through here, so there is one definition of each and the two always agree.
 
 import * as z from "zod";
+
+import type {
+  Catalogue,
+  Decider,
+  FactoryCatalogue,
+  OrcCatalogue,
+} from "./catalogue.ts";
 
 /** The columns `toLogEvent()` reads. */
 export const LOG_EVENT_COLUMNS =
@@ -91,37 +98,121 @@ export function field(e: LogEvent, name: string): string {
   return JSON.stringify(value);
 }
 
-// ---------------------------------------------------------------------------------------------------------
-// What an event is.
+const minutesBetween = (from: LogEvent, to: LogEvent): number =>
+  Math.floor((to.ms - from.ms) / 60_000);
 
-/** One build attempt; orc records no other event for it. */
-export const isBuildAttempt = (e: LogEvent): boolean =>
-  e.type === "orc.agent.finished.v1" && e.data["agent"] === "engineering";
-
-export const isReview = (e: LogEvent, kind: "spec" | "code"): boolean =>
-  e.type === "orc.review.recorded.v1" && e.data["kind"] === kind;
-
-export const isEscalation = (e: LogEvent): boolean =>
-  e.type === "orc.run.escalated.v1";
-
-export const isCommand = (e: LogEvent): boolean =>
-  e.type === "orc.command.finished.v1";
-
-export const isDecision = (e: LogEvent): boolean =>
-  e.type === "orc.owner.decided.v1";
-
-const isVerdict = (e: LogEvent): boolean => e.type === "orc.owner.judged.v1";
-
-/** An answer of the owner's: a decision other than `merged`, or a judged verdict. */
-export const isAnswer = (e: LogEvent): boolean =>
-  isVerdict(e) || (isDecision(e) && e.data["decision"] !== "merged");
-
-/** An answer's decision or verdict, as the log holds it. */
-export const answerText = (e: LogEvent): string =>
-  field(e, isVerdict(e) ? "verdict" : "decision");
+/** A wait as text: `<m> min`, or `<h> h <m> min` from an hour up. */
+export function waitedText(minutes: number): string {
+  if (minutes < 60) return `${String(minutes)} min`;
+  return `${String(Math.floor(minutes / 60))} h ${String(minutes % 60)} min`;
+}
 
 // ---------------------------------------------------------------------------------------------------------
-// The owner's answers.
+// The build attempts, on either catalogue.
+
+/** One build attempt, and what set it back, stopped it or decided it before the same change's next one. */
+export interface BuildAttempt {
+  readonly run: LogEvent;
+  readonly events: readonly { readonly id: string; readonly what: string }[];
+}
+
+/** The build attempts among one delivery's events, oldest first. */
+export function buildAttempts(
+  events: readonly LogEvent[],
+  catalogue: Catalogue,
+): BuildAttempt[] {
+  const attempts: BuildAttempt[] = [];
+  /** What happened to each change's latest attempt. */
+  const latest = new Map<string | null, { id: string; what: string }[]>();
+  for (const e of events) {
+    const change = catalogue.changeOf(e);
+    if (catalogue.isBuildAttempt(e)) {
+      const happened: { id: string; what: string }[] = [];
+      attempts.push({ run: e, events: happened });
+      latest.set(change, happened);
+      continue;
+    }
+    const what = catalogue.whatHappened(e);
+    if (what !== null) latest.get(change)?.push({ id: e.id, what });
+  }
+  return attempts;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// A factory delivery's tasks, stops, waits and decisions.
+
+/** The tasks among `changes`, each once, by issue number. */
+export function tasksOf(changes: readonly (string | null)[]): string[] {
+  const tasks = new Set(changes.filter((change) => change !== null));
+  return [...tasks].sort(
+    (a, b) => Number(a) - Number(b) || (a < b ? -1 : a > b ? 1 : 0),
+  );
+}
+
+/** A stop, and the next decision on its task that allowed it; null when there is none yet. */
+export interface TaskStop {
+  readonly event: LogEvent;
+  readonly allowed: LogEvent | null;
+}
+
+/** The stops among one delivery's events, oldest first. */
+export function taskStops(
+  events: readonly LogEvent[],
+  catalogue: FactoryCatalogue,
+): TaskStop[] {
+  return events.flatMap((event, i) =>
+    catalogue.isStop(event)
+      ? [
+          {
+            event,
+            allowed:
+              events
+                .slice(i + 1)
+                .find(
+                  (e) => catalogue.isAllowed(e) && e.change === event.change,
+                ) ?? null,
+          },
+        ]
+      : [],
+  );
+}
+
+/** A wait on the Owner: a stop that was the Owner's to decide, and the Owner's next decision on its task. */
+export interface OwnerWait {
+  readonly stop: LogEvent;
+  readonly answer: LogEvent;
+  /** Whole minutes from the stop to the answer. */
+  readonly minutes: number;
+}
+
+/** The waits on the Owner among one delivery's events, oldest first; a stop with no answer yet has none. */
+export function ownerWaits(
+  events: readonly LogEvent[],
+  catalogue: FactoryCatalogue,
+): OwnerWait[] {
+  return events.flatMap((stop, i) => {
+    if (!catalogue.isOwnersStop(stop)) return [];
+    const answer = events
+      .slice(i + 1)
+      .find(
+        (e) => catalogue.isDecisionBy(e, "owner") && e.change === stop.change,
+      );
+    return answer
+      ? [{ stop, answer, minutes: minutesBetween(stop, answer) }]
+      : [];
+  });
+}
+
+/** The ids of the decisions `by` took among one delivery's events, oldest first. */
+export const decisionIds = (
+  events: readonly LogEvent[],
+  catalogue: FactoryCatalogue,
+  by: Decider,
+): string[] =>
+  events.filter((e) => catalogue.isDecisionBy(e, by)).map((e) => e.id);
+
+// ---------------------------------------------------------------------------------------------------------
+// The owner's answers, on orc's catalogue.
 
 /** One answer of the owner's, and what stopped the run before it. */
 export interface OwnerAnswer {
@@ -141,7 +232,11 @@ export interface OwnerAnswer {
 }
 
 /** The owner's answers among one delivery's events, oldest first. */
-export function ownerAnswers(events: readonly LogEvent[]): OwnerAnswer[] {
+export function ownerAnswers(
+  events: readonly LogEvent[],
+  catalogue: OrcCatalogue,
+): OwnerAnswer[] {
+  const { isAnswer, isCommand, isEscalation, isVerdict } = catalogue;
   const answers: OwnerAnswer[] = [];
   let previous = -1;
   for (const [i, event] of events.entries()) {
@@ -158,9 +253,7 @@ export function ownerAnswers(events: readonly LogEvent[]): OwnerAnswer[] {
     answers.push({
       event,
       stop,
-      waitedMinutes: stop
-        ? Math.floor((event.ms - stop.event.ms) / 60_000)
-        : null,
+      waitedMinutes: stop ? minutesBetween(stop.event, event) : null,
       besidePrevious:
         previous >= 0 &&
         isVerdict(event) &&
@@ -169,12 +262,6 @@ export function ownerAnswers(events: readonly LogEvent[]): OwnerAnswer[] {
     previous = i;
   }
   return answers;
-}
-
-/** A wait as text: `<m> min`, or `<h> h <m> min` from an hour up. */
-export function waitedText(minutes: number): string {
-  if (minutes < 60) return `${String(minutes)} min`;
-  return `${String(Math.floor(minutes / 60))} h ${String(minutes % 60)} min`;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -239,10 +326,14 @@ function retroStop(stop: OwnerAnswer["stop"]): RetroStop {
  * A row for every answer of the owner's, except that a verdict recorded with a decision, beside it and at the same
  * time, shares the decision's row as `<decision> (<verdict>)`, keeping the decision's stop, id and wait (AC77).
  */
-export function rowsOf(events: readonly LogEvent[]): RetroRow[] {
+export function rowsOf(
+  events: readonly LogEvent[],
+  catalogue: OrcCatalogue,
+): RetroRow[] {
+  const { answerText, isDecision } = catalogue;
   const rows: RetroRow[] = [];
   let previous: OwnerAnswer | null = null;
-  for (const a of ownerAnswers(events)) {
+  for (const a of ownerAnswers(events, catalogue)) {
     const last = rows.at(-1);
     if (
       last &&
@@ -268,7 +359,11 @@ export function rowsOf(events: readonly LogEvent[]): RetroRow[] {
   return rows;
 }
 
-export function countsOf(events: readonly LogEvent[]): RetroCounts {
+export function countsOf(
+  events: readonly LogEvent[],
+  catalogue: OrcCatalogue,
+): RetroCounts {
+  const { isBuildAttempt, isEscalation, isReview, isTimeout } = catalogue;
   const count = (test: (e: LogEvent) => boolean): number =>
     events.filter(test).length;
   return {
@@ -276,9 +371,6 @@ export function countsOf(events: readonly LogEvent[]): RetroCounts {
     specReviews: count((e) => isReview(e, "spec")),
     codeReviews: count((e) => isReview(e, "code")),
     ruleStops: count((e) => isEscalation(e) && e.data["kind"] === "rules"),
-    timeouts: count(
-      (e) =>
-        e.type === "orc.agent.finished.v1" && e.data["outcome"] === "timed out",
-    ),
+    timeouts: count(isTimeout),
   };
 }

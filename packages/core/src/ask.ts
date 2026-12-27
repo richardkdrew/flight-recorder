@@ -1,6 +1,7 @@
 // One question, answered by the agent: the model chooses which tools to run, one model call at a time,
 // until it gives a final reply, the question reaches its cap of model calls, or its time runs out.
 
+import { chooseCatalogue, type Catalogue } from "./catalogue.ts";
 import { checkCitations, type CitationFailure } from "./citations.ts";
 import { resolveLimits, type LimitOverrides } from "./limits.ts";
 import type { LogReader } from "./log.ts";
@@ -24,8 +25,10 @@ export interface AskDeps {
    * capped. With it, a model the core does not price is refused before any request.
    */
   readonly spending?: Spending | undefined;
-  /** The text of prompts/ask.md, which the entry point reads. */
+  /** The text of prompts/ask.md, for a log of orc's, which the entry point reads. */
   readonly prompt: string;
+  /** The text of prompts/ask-factory.md, for the factory's log; a runtime that only reads orc's may leave it out. */
+  readonly factoryPrompt?: string | undefined;
   /** Milliseconds from any fixed point; only differences are used. */
   readonly clock: () => number;
   /** Aborted when the person asking cancels, such as with Ctrl-C. */
@@ -138,7 +141,26 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** The instructions for a log read with `catalogue`; none for the factory's is a bug in the caller. */
+function promptFor(catalogue: Catalogue, deps: AskDeps): string {
+  if (catalogue.kind === "orc") return deps.prompt;
+  if (deps.factoryPrompt === undefined) {
+    throw new Error("the log is the factory's, and no factoryPrompt was given");
+  }
+  return deps.factoryPrompt;
+}
+
+/** Answers `question` from the log, read with the catalogue the log chooses (ADR 0013). */
 export async function ask(
+  question: string,
+  deps: AskDeps,
+): Promise<Result<AskOutcome, AskFailure>> {
+  return askWith(await chooseCatalogue(deps.log), question, deps);
+}
+
+/** `ask()` over a log whose catalogue is already known. */
+export async function askWith(
+  catalogue: Catalogue,
   question: string,
   deps: AskDeps,
 ): Promise<Result<AskOutcome, AskFailure>> {
@@ -146,7 +168,8 @@ export async function ask(
   assertPriced(model, deps.spending);
   const limits = resolveLimits(deps.limits);
   const started = deps.clock();
-  const promptHash = await sha256(deps.prompt);
+  const prompt = promptFor(catalogue, deps);
+  const promptHash = await sha256(prompt);
   const deadline = AbortSignal.timeout(limits.timeoutSeconds * 1000);
   const signal = deps.signal
     ? AbortSignal.any([deadline, deps.signal])
@@ -189,9 +212,9 @@ export async function ask(
     {
       model,
       max_tokens: limits.outputTokens,
-      system: deps.prompt,
+      system: prompt,
       messages: [{ role: "user", content: questionMessage(question) }],
-      tools: [...makeTools(deps.log, returned), answerTool],
+      tools: [...makeTools(deps.log, catalogue, returned), answerTool],
     },
     signal,
   );
@@ -268,7 +291,12 @@ export async function ask(
   }
   if (reply.kind === "not_enough_data") return done(reply);
 
-  const check = await checkCitations(reply.cites, returned, deps.log);
+  const check = await checkCitations(
+    reply.cites,
+    returned,
+    deps.log,
+    catalogue,
+  );
   if (check.cited.length === 0 || check.failed.length > 0) {
     return stop({ kind: "withheld", failed: check.failed });
   }

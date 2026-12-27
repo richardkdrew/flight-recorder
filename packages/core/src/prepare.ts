@@ -5,7 +5,7 @@
 import * as z from "zod";
 
 import {
-  ask,
+  askWith,
   MODEL,
   type AskFailure,
   type AskOutcome,
@@ -14,6 +14,7 @@ import {
 import type { LimitOverrides } from "./limits.ts";
 import type { LogReader } from "./log.ts";
 import type { ModelRunner } from "./model.ts";
+import { orcCatalogue } from "./orc-catalogue.ts";
 import { sha256 } from "./prompt.ts";
 import type { Result } from "./result.ts";
 import {
@@ -182,7 +183,8 @@ export async function prepareAnswers(
   for (const question of SUGGESTED_QUESTIONS) {
     const result = await withOneRetry(
       () =>
-        ask(question, {
+        // The published data set is orc's history, so its catalogue is known (ADR 0013).
+        askWith(orcCatalogue, question, {
           log: deps.log,
           model: deps.model,
           prompt: deps.askPrompt,

@@ -1,13 +1,20 @@
-// The agent's five tools. Each only reads, takes Zod-parsed input, runs fixed parameterised queries,
-// and returns at most BYTE_CAP bytes of JSON, and at most ROW_CAP events or deliveries; `delivery_facts` has a byte
-// cap of its own and no row cap. Every event id and delivery id a tool returns is added to `returned`, which the
-// citation check reads.
+// The agent's five tools, over the log as its catalogue reads it (ADR 0013). Each only reads, takes Zod-parsed input,
+// runs fixed parameterised queries, and returns at most BYTE_CAP bytes of JSON, and at most ROW_CAP events or
+// deliveries; `delivery_facts` has a byte cap of its own and no row cap. Every event id and delivery id a tool returns
+// is added to `returned`, which the citation check reads.
 
 import * as z from "zod";
 
+import type {
+  Catalogue,
+  FactoryCatalogue,
+  OrcCatalogue,
+  ToolWording,
+} from "./catalogue.ts";
 import {
   byDelivery,
   LOG_EVENT_COLUMNS,
+  tasksOf,
   type LogEvent,
 } from "./delivery-events.ts";
 import {
@@ -15,9 +22,13 @@ import {
   idsIn,
   keepEscalationIds,
   summarise,
-  type DeliveryFacts,
   type FactsSummary,
 } from "./delivery-facts.ts";
+import {
+  factoryDeliveryFacts,
+  factoryIdsIn,
+  summariseFactory,
+} from "./factory-facts.ts";
 import { BYTE_CAP, DELIVERY_FACTS_BYTE_CAP, ROW_CAP } from "./limits.ts";
 import { projectMatches, projectName, type LogReader } from "./log.ts";
 import { tool, type RunnableTool } from "./model.ts";
@@ -46,28 +57,6 @@ const EventRow = z.object({
 });
 
 const EVENT_COLUMNS = "id, time, type, project, change, delivery, source, data";
-
-/** The fields of an event, as describe_log explains them. */
-const FIELDS = [
-  { name: "id", meaning: "the event's id, 32 hex characters; cite it" },
-  { name: "time", meaning: "when it happened, ISO 8601 in UTC" },
-  { name: "type", meaning: "what happened, such as orc.agent.finished.v1" },
-  {
-    name: "project",
-    meaning: "the project's folder name; eval:<suite> for an eval",
-  },
-  { name: "change", meaning: "the change's name" },
-  {
-    name: "delivery",
-    meaning:
-      "one id per change, from its spec to its merge, 32 hex characters; cite it",
-  },
-  {
-    name: "source",
-    meaning: "the factory version that recorded it, orc@<commit>",
-  },
-  { name: "data", meaning: "the event's own fields, which depend on its type" },
-] as const;
 
 const encoder = new TextEncoder();
 const bytes = (text: string): number => encoder.encode(text).length;
@@ -134,12 +123,7 @@ const Name = z
   .min(1)
   .max(200)
   .regex(/^[^/]+$/, "a project's folder name, with no /");
-const Source = z
-  .string()
-  .min(1)
-  .max(200)
-  .describe("A factory version, orc@<commit>.");
-const Id = z.string().min(1).max(64);
+const Source = z.string().min(1).max(200);
 const Limit = z
   .number()
   .int()
@@ -150,34 +134,53 @@ const Limit = z
 const Time = z.union([z.iso.date(), z.iso.datetime({ offset: true })]);
 
 const DescribeInput = z.strictObject({});
-const ListDeliveriesInput = z.strictObject({
-  source: Source.optional().describe(
-    "Only deliveries with an event from this factory version.",
-  ),
-  project: Name.optional().describe("Only this project, by its folder name."),
-  limit: Limit,
-});
-const ReadDeliveryInput = z.strictObject({
-  delivery: Id.describe("The delivery id."),
-});
-const DeliveryFactsInput = z.strictObject({
-  delivery: Id.optional().describe("Only this delivery, by its id."),
-  project: Name.optional().describe("Only this project, by its folder name."),
-});
-const FindEventsInput = z.strictObject({
-  type: z
-    .string()
-    .min(1)
-    .max(200)
-    .optional()
-    .describe("Only events of this type."),
-  source: Source.optional().describe("Only events from this factory version."),
-  project: Name.optional().describe("Only this project, by its folder name."),
-  delivery: Id.optional().describe("Only events of this delivery."),
-  since: Time.optional().describe("Only events at or after this date or time."),
-  until: Time.optional().describe("Only events before this date or time."),
-  limit: Limit,
-});
+
+/** The tools' inputs, a delivery being an id on orc's log and a name on the factory's. */
+function toolInputs({ delivery, source }: ToolWording) {
+  const Delivery = z.string().min(1).max(delivery.maxLength);
+  return {
+    ListDeliveries: z.strictObject({
+      source: Source.optional().describe(source.deliveries),
+      project: Name.optional().describe(
+        "Only this project, by its folder name.",
+      ),
+      limit: Limit,
+    }),
+    ReadDelivery: z.strictObject({
+      delivery: Delivery.describe(delivery.read),
+    }),
+    DeliveryFacts: z.strictObject({
+      delivery: Delivery.optional().describe(delivery.facts),
+      project: Name.optional().describe(
+        "Only this project, by its folder name.",
+      ),
+    }),
+    FindEvents: z.strictObject({
+      type: z
+        .string()
+        .min(1)
+        .max(200)
+        .optional()
+        .describe("Only events of this type."),
+      source: Source.optional().describe(source.events),
+      project: Name.optional().describe(
+        "Only this project, by its folder name.",
+      ),
+      delivery: Delivery.optional().describe("Only events of this delivery."),
+      since: Time.optional().describe(
+        "Only events at or after this date or time.",
+      ),
+      until: Time.optional().describe("Only events before this date or time."),
+      limit: Limit,
+    }),
+  };
+}
+
+type ToolInputs = {
+  readonly [K in keyof ReturnType<typeof toolInputs>]: z.infer<
+    ReturnType<typeof toolInputs>[K]
+  >;
+};
 
 const Count = z.number().int();
 const OverviewRow = z.object({
@@ -204,29 +207,34 @@ const DeliveryRow = z.object({
   first: z.string(),
   last: z.string(),
   sources: z.string(),
+  changes: z.string(),
 });
+const Changes = z.array(z.string().nullable());
 const CountRow = z.object({
   delivery: z.string(),
   type: z.string(),
   events: Count,
 });
 
-async function describeLog(log: LogReader): Promise<string> {
+async function describeLog(
+  log: LogReader,
+  catalogue: Catalogue,
+): Promise<string> {
   const [overview, types, fields, versions] = await Promise.all([
     log.all(
-      "SELECT COUNT(*) AS events, COUNT(DISTINCT delivery) AS deliveries, MIN(time) AS first, MAX(time) AS last FROM events",
+      `SELECT COUNT(*) AS events, COUNT(DISTINCT delivery) AS deliveries, MIN(time) AS first, MAX(time) AS last FROM ${catalogue.events}`,
       [],
     ),
     log.all(
-      "SELECT type, COUNT(*) AS events FROM events GROUP BY type ORDER BY type",
+      `SELECT type, COUNT(*) AS events FROM ${catalogue.events} GROUP BY type ORDER BY type`,
       [],
     ),
     log.all(
-      "SELECT DISTINCT e.type AS type, j.key AS field FROM events AS e, json_each(e.data) AS j WHERE json_valid(e.data) ORDER BY type, field",
+      `SELECT DISTINCT e.type AS type, j.key AS field FROM ${catalogue.events} AS e, json_each(e.data) AS j WHERE json_valid(e.data) ORDER BY type, field`,
       [],
     ),
     log.all(
-      "SELECT source, COUNT(*) AS events, MIN(time) AS first, MAX(time) AS last FROM events GROUP BY source ORDER BY first DESC, source",
+      `SELECT source, COUNT(*) AS events, MIN(time) AS first, MAX(time) AS last FROM ${catalogue.events} GROUP BY source ORDER BY first DESC, source`,
       [],
     ),
   ]);
@@ -251,7 +259,7 @@ async function describeLog(log: LogReader): Promise<string> {
   });
   // The types and the versions are one list of rows for the caps, in the order the result holds them, so
   // the byte cap covers the whole result and rows are dropped from the end: the oldest versions first,
-  // then the types. Neither is a list of events or deliveries, so only the byte cap applies.
+  // then the types. (On the factory's log a version is a source.) Neither is a list of events or deliveries, so only the byte cap applies.
   type Row =
     | { readonly type: (typeof typeList)[number] }
     | { readonly version: (typeof versionList)[number] };
@@ -263,13 +271,15 @@ async function describeLog(log: LogReader): Promise<string> {
     rows,
     false,
     (kept, truncated) => ({
-      fields: FIELDS,
+      fields: catalogue.wording.fields,
       events: totals.events,
       deliveries: totals.deliveries,
       first_time: totals.first,
       last_time: totals.last,
       types: kept.flatMap((row) => ("type" in row ? [row.type] : [])),
-      versions: kept.flatMap((row) => ("version" in row ? [row.version] : [])),
+      [catalogue.wording.sourcesKey]: kept.flatMap((row) =>
+        "version" in row ? [row.version] : [],
+      ),
       truncated,
     }),
     Infinity,
@@ -279,14 +289,15 @@ async function describeLog(log: LogReader): Promise<string> {
 
 async function listDeliveries(
   log: LogReader,
-  input: z.infer<typeof ListDeliveriesInput>,
+  catalogue: Catalogue,
+  input: ToolInputs["ListDeliveries"],
   returned: Set<string>,
 ): Promise<string> {
   const limit = input.limit ?? ROW_CAP;
   const rows = await log.all(
     `SELECT delivery AS id, MAX(project) AS project, MAX(change) AS change, MIN(time) AS first, MAX(time) AS last,
-            json_group_array(DISTINCT source) AS sources
-       FROM events
+            json_group_array(DISTINCT source) AS sources, json_group_array(DISTINCT change) AS changes
+       FROM ${catalogue.events}
       WHERE delivery IS NOT NULL AND ${projectMatches(2)}
       GROUP BY delivery
      HAVING ?1 IS NULL OR SUM(source = ?1) > 0
@@ -296,7 +307,7 @@ async function listDeliveries(
   );
   const deliveries = rows.slice(0, limit).map((row) => DeliveryRow.parse(row));
   const counts = await log.all(
-    `SELECT delivery, type, COUNT(*) AS events FROM events
+    `SELECT delivery, type, COUNT(*) AS events FROM ${catalogue.events}
       WHERE delivery IN (SELECT value FROM json_each(?1))
       GROUP BY delivery, type ORDER BY delivery, type`,
     [JSON.stringify(deliveries.map((d) => d.id))],
@@ -312,10 +323,15 @@ async function listDeliveries(
   const shaped = deliveries.map((d) => ({
     id: d.id,
     project: projectName(d.project),
-    change: d.change,
+    ...(catalogue.kind === "orc"
+      ? { change: d.change }
+      : { tasks: tasksOf(Changes.parse(JSON.parse(d.changes))) }),
     first_time: d.first,
     last_time: d.last,
-    versions: z.array(z.string()).parse(JSON.parse(d.sources)).sort(),
+    [catalogue.wording.sourcesKey]: z
+      .array(z.string())
+      .parse(JSON.parse(d.sources))
+      .sort(),
     events: byDelivery.get(d.id) ?? {},
   }));
   const fitted = fitRows(
@@ -350,11 +366,12 @@ function events(
 
 async function readDelivery(
   log: LogReader,
-  input: z.infer<typeof ReadDeliveryInput>,
+  catalogue: Catalogue,
+  input: ToolInputs["ReadDelivery"],
   returned: Set<string>,
 ): Promise<string> {
   const rows = await log.all(
-    `SELECT ${EVENT_COLUMNS} FROM events WHERE delivery = ?1 ORDER BY time, seq LIMIT ?2`,
+    `SELECT ${EVENT_COLUMNS} FROM ${catalogue.events} WHERE delivery = ?1 ORDER BY time, seq LIMIT ?2`,
     [input.delivery, ROW_CAP + 1],
   );
   return events(rows, ROW_CAP, returned, (events, truncated) => ({
@@ -366,12 +383,13 @@ async function readDelivery(
 
 async function findEvents(
   log: LogReader,
-  input: z.infer<typeof FindEventsInput>,
+  catalogue: Catalogue,
+  input: ToolInputs["FindEvents"],
   returned: Set<string>,
 ): Promise<string> {
   const limit = input.limit ?? ROW_CAP;
   const rows = await log.all(
-    `SELECT ${EVENT_COLUMNS} FROM events
+    `SELECT ${EVENT_COLUMNS} FROM ${catalogue.events}
       WHERE (?1 IS NULL OR type = ?1)
         AND (?2 IS NULL OR source = ?2)
         AND ${projectMatches(3)}
@@ -397,11 +415,11 @@ async function findEvents(
 }
 
 /** Every event of the deliveries asked for, in the log's order, so a delivery's first event gives its place. */
-const FACTS_EVENTS_SQL = `
-SELECT ${LOG_EVENT_COLUMNS} FROM events
+const factsEventsSql = ({ events }: Catalogue): string => `
+SELECT ${LOG_EVENT_COLUMNS} FROM ${events}
  WHERE delivery IS NOT NULL
    AND (?1 IS NULL OR delivery = ?1)
-   AND (?2 IS NULL OR delivery IN (SELECT delivery FROM events WHERE ${projectMatches(2)}))
+   AND (?2 IS NULL OR delivery IN (SELECT delivery FROM ${events} WHERE ${projectMatches(2)}))
    AND julianday(time) IS NOT NULL
  ORDER BY julianday(time), seq`;
 
@@ -409,7 +427,7 @@ SELECT ${LOG_EVENT_COLUMNS} FROM events
 type ShownSummary = FactsSummary & {
   readonly escalation_ids_left_out?: {
     readonly count: number;
-    readonly find_events: Readonly<z.infer<typeof FindEventsInput>>;
+    readonly find_events: Readonly<ToolInputs["FindEvents"]>;
   };
 };
 
@@ -429,7 +447,8 @@ function sinceOf(e: LogEvent): string {
 function summaryThatFits(
   summary: FactsSummary,
   logEvents: readonly LogEvent[],
-  input: z.infer<typeof DeliveryFactsInput>,
+  catalogue: OrcCatalogue,
+  input: ToolInputs["DeliveryFacts"],
   fits: (summary: object) => boolean,
 ): ShownSummary {
   if (fits(summary)) return summary;
@@ -446,7 +465,7 @@ function summaryThatFits(
       escalation_ids_left_out: {
         count: escalations.length - kept,
         find_events: {
-          type: "orc.run.escalated.v1",
+          type: catalogue.escalationType,
           ...(input.project === undefined ? {} : { project: input.project }),
           ...(input.delivery === undefined ? {} : { delivery: input.delivery }),
           since: sinceOf(first),
@@ -466,90 +485,139 @@ function summaryThatFits(
   return keeping(lo);
 }
 
-async function factsOfDeliveries(
-  log: LogReader,
-  input: z.infer<typeof DeliveryFactsInput>,
-  returned: Set<string>,
-): Promise<string> {
-  const rows = await log.all(FACTS_EVENTS_SQL, [
-    input.delivery ?? null,
-    input.project ?? null,
-  ]);
-  const grouped = byDelivery(rows);
-  const facts = [...grouped].map(([id, events]) => deliveryFacts(id, events));
+/** A result of `delivery_facts`, and the ids it holds. */
+interface FactsResult {
+  readonly text: string;
+  readonly ids: readonly string[];
+}
+
+/** The whole result: the summary, then the entries of as many deliveries as were kept of `all`. */
+const factsEnvelope = (
+  summary: object,
+  deliveries: readonly object[],
+  all: number,
+  truncated: boolean,
+): object => ({
+  ...summary,
+  deliveries,
+  left_out: all - deliveries.length,
+  truncated,
+});
+
+/** `entries` with their summary, dropping the last entries that do not fit the tool's cap. */
+const fitFacts = <T extends object>(
+  summary: object,
+  entries: readonly T[],
+): Fitted<T> =>
+  fitRows(
+    entries,
+    false,
+    (kept, truncated) =>
+      factsEnvelope(summary, kept, entries.length, truncated),
+    Infinity,
+    DELIVERY_FACTS_BYTE_CAP,
+  );
+
+function orcFacts(
+  grouped: ReadonlyMap<string, readonly LogEvent[]>,
+  catalogue: OrcCatalogue,
+  input: ToolInputs["DeliveryFacts"],
+): FactsResult {
+  const facts = [...grouped].map(([id, events]) =>
+    deliveryFacts(id, events, catalogue),
+  );
   // The order isAfter() gives, across every delivery.
   const logEvents = [...grouped.values()]
     .flat()
     .sort((a, b) => a.ms - b.ms || a.seq - b.seq);
-  const envelope = (
-    summary: object,
-    deliveries: readonly DeliveryFacts[],
-    truncated: boolean,
-  ): object => ({
-    ...summary,
-    deliveries,
-    left_out: facts.length - deliveries.length,
-    truncated,
-  });
   const summary = summaryThatFits(
     summarise(
       facts,
       logEvents.map((e) => e.id),
     ),
     logEvents,
+    catalogue,
     input,
     // With no entry, and `false`, which is longer than `true`.
     (s) =>
-      bytes(JSON.stringify(envelope(s, [], false))) <= DELIVERY_FACTS_BYTE_CAP,
+      bytes(JSON.stringify(factsEnvelope(s, [], facts.length, false))) <=
+      DELIVERY_FACTS_BYTE_CAP,
   );
-  const fitted = fitRows(
-    facts,
-    false,
-    (deliveries, truncated) => envelope(summary, deliveries, truncated),
-    Infinity,
-    DELIVERY_FACTS_BYTE_CAP,
+  const { rows, text } = fitFacts(summary, facts);
+  return { text, ids: idsIn(summary, rows) };
+}
+
+function factoryFacts(
+  grouped: ReadonlyMap<string, readonly LogEvent[]>,
+  catalogue: FactoryCatalogue,
+): FactsResult {
+  const facts = [...grouped].map(([name, events]) =>
+    factoryDeliveryFacts(name, events, catalogue),
   );
-  for (const id of idsIn(summary, fitted.rows)) returned.add(id);
-  return fitted.text;
+  const summary = summariseFactory(facts);
+  const { rows, text } = fitFacts(summary, facts);
+  return { text, ids: factoryIdsIn(summary, rows) };
+}
+
+async function factsOfDeliveries(
+  log: LogReader,
+  catalogue: Catalogue,
+  input: ToolInputs["DeliveryFacts"],
+  returned: Set<string>,
+): Promise<string> {
+  const rows = await log.all(factsEventsSql(catalogue), [
+    input.delivery ?? null,
+    input.project ?? null,
+  ]);
+  const grouped = byDelivery(rows);
+  const { text, ids } =
+    catalogue.kind === "orc"
+      ? orcFacts(grouped, catalogue, input)
+      : factoryFacts(grouped, catalogue);
+  for (const id of ids) returned.add(id);
+  return text;
 }
 
 const CAPS = `At most ${String(ROW_CAP)} rows and ${String(BYTE_CAP)} bytes; "truncated": true means there were more, so narrow the query.`;
 
-/** The tools for one question, reading `log` and adding every id they return to `returned`. */
+/** The tools for one question, reading `log` through `catalogue` and adding every id they return to `returned`. */
 export function makeTools(
   log: LogReader,
+  catalogue: Catalogue,
   returned: Set<string>,
 ): RunnableTool[] {
+  const { wording } = catalogue;
+  const inputs = toolInputs(wording);
   return [
     tool({
       name: "describe_log",
-      description: `Describes the event log: its fields, its event types with their counts and data fields, the number of events and deliveries, the first and last time, and the factory versions present (newest first). At most ${String(BYTE_CAP)} bytes; "truncated": true means some types or versions were left out.`,
+      description: `${wording.describeLog} At most ${String(BYTE_CAP)} bytes; "truncated": true means some types or ${wording.sourcesKey} were left out.`,
       schema: DescribeInput,
-      run: () => describeLog(log),
+      run: () => describeLog(log, catalogue),
     }),
     tool({
       name: "list_deliveries",
-      description: `Lists deliveries, oldest first: each one's id, project, change, first and last time, factory versions, and event counts by type. ${CAPS}`,
-      schema: ListDeliveriesInput,
-      run: (input) => listDeliveries(log, input, returned),
+      description: `${wording.listDeliveries} ${CAPS}`,
+      schema: inputs.ListDeliveries,
+      run: (input) => listDeliveries(log, catalogue, input, returned),
     }),
     tool({
       name: "read_delivery",
       description: `Returns one delivery's events, oldest first. ${CAPS}`,
-      schema: ReadDeliveryInput,
-      run: (input) => readDelivery(log, input, returned),
+      schema: inputs.ReadDelivery,
+      run: (input) => readDelivery(log, catalogue, input, returned),
     }),
     tool({
       name: "find_events",
       description: `Finds events matching every filter given, oldest first. It gives no total count, only whether there are more. ${CAPS}`,
-      schema: FindEventsInput,
-      run: (input) => findEvents(log, input, returned),
+      schema: inputs.FindEvents,
+      run: (input) => findEvents(log, catalogue, input, returned),
     }),
     tool({
       name: "delivery_facts",
-      description: `Counts each delivery's build attempts, code review rounds, owner send-backs, escalations and waits on the owner, oldest delivery first, each with the event ids to cite, and their totals; {} covers every delivery. At most ${String(DELIVERY_FACTS_BYTE_CAP)} bytes; "truncated": true means the last "left_out" deliveries have no entry here, though the totals, most_build_attempts and longest_wait still cover them: ask for one by its "delivery".`,
-      schema: DeliveryFactsInput,
-      run: (input) => factsOfDeliveries(log, input, returned),
+      description: `${wording.deliveryFacts} At most ${String(DELIVERY_FACTS_BYTE_CAP)} bytes; "truncated": true means the last "left_out" deliveries have no entry here, though ${wording.factsNeverCut} still cover them: ask for one by its "delivery".`,
+      schema: inputs.DeliveryFacts,
+      run: (input) => factsOfDeliveries(log, catalogue, input, returned),
     }),
   ];
 }

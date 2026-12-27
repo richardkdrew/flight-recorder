@@ -105,8 +105,14 @@ export const PROPOSE_PROMPT_URL = new URL(
   import.meta.url,
 );
 
-/** Where the agent's prompt lives; the entry point reads it and passes its text to `ask`. */
+/** Where the agent's prompt for a log of orc's lives; the entry point reads it and passes its text to `ask`. */
 export const ASK_PROMPT_URL = new URL("../prompts/ask.md", import.meta.url);
+
+/** Where the agent's prompt for the factory's log lives; the entry point passes its text to `ask` as `factoryPrompt`. */
+export const ASK_FACTORY_PROMPT_URL = new URL(
+  "../prompts/ask-factory.md",
+  import.meta.url,
+);
 
 /** Where the retro's prompt lives; the entry point reads it and passes its text to `retro`. */
 export const RETRO_PROMPT_URL = new URL("../prompts/retro.md", import.meta.url);

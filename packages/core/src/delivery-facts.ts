@@ -1,16 +1,11 @@
-// The facts the `delivery_facts` tool gives: each delivery's counts and waiting times with the event ids behind
+// The facts the `delivery_facts` tool gives on a log of orc's (`factory-facts.ts` has the factory's): each delivery's counts and waiting times with the event ids behind
 // them, and the totals over all of them, so the model never counts events itself. The field names are the tool's
 // result as the model reads it.
 
+import type { OrcCatalogue } from "./catalogue.ts";
 import {
-  answerText,
+  buildAttempts,
   field,
-  isAnswer,
-  isBuildAttempt,
-  isCommand,
-  isDecision,
-  isEscalation,
-  isReview,
   ownerAnswers,
   waitedText,
   type LogEvent,
@@ -18,7 +13,7 @@ import {
 import { projectName } from "./log.ts";
 
 /** One engineering run, and what set it back, stopped it or decided it before the next one. */
-export interface BuildAttempt {
+export interface BuildAttemptFact {
   readonly id: string;
   /** The run's own outcome, as the log holds it. */
   readonly outcome: string;
@@ -52,7 +47,7 @@ export interface DeliveryFacts {
   readonly project: string | null;
   readonly build_attempts: {
     readonly count: number;
-    readonly runs: readonly BuildAttempt[];
+    readonly runs: readonly BuildAttemptFact[];
   };
   /** Code reviews only, never the spec's. */
   readonly code_reviews: {
@@ -144,54 +139,10 @@ export function keepEscalationIds(
   };
 }
 
-const isSentBackReview = (e: LogEvent): boolean =>
-  isReview(e, "code") && e.data["verdict"] === "changes_requested";
-
-const isPassedReview = (e: LogEvent): boolean =>
-  isReview(e, "code") && e.data["verdict"] === "pass";
-
-function checksFailed(e: LogEvent): boolean {
-  if (e.type !== "orc.checks.recorded.v1") return false;
-  // orc says whether they passed and lists what failed; the synthetic data set counts both instead.
-  const failed = e.data["failed"];
-  return (
-    e.data["passed"] === false || (typeof failed === "number" && failed > 0)
-  );
-}
-
-/** What an event did to the build attempt before it; null when it neither set it back, stopped it nor decided it. */
-function whatHappened(e: LogEvent): string | null {
-  if (checksFailed(e)) return "checks failed";
-  if (isSentBackReview(e)) return "code review sent back";
-  if (isPassedReview(e)) return "code review passed";
-  if (isEscalation(e)) return `escalated: ${field(e, "kind")}`;
-  if (isCommand(e) && e.data["outcome"] === "stopped")
-    return `stopped: ${field(e, "command")}`;
-  if (isDecision(e)) return `owner: ${field(e, "decision")}`;
-  return null;
-}
-
-function buildAttempts(events: readonly LogEvent[]): BuildAttempt[] {
-  const starts = events.flatMap((e, i) => (isBuildAttempt(e) ? [i] : []));
-  return starts.flatMap((start, n) => {
-    const run = events[start];
-    if (!run) return [];
-    // To the next engineering run, or the end of the delivery; a run of another agent does not end it.
-    const after = events.slice(start + 1, starts[n + 1]);
-    return [
-      {
-        id: run.id,
-        outcome: field(run, "outcome"),
-        events: after.flatMap((e) => {
-          const what = whatHappened(e);
-          return what === null ? [] : [{ id: e.id, what }];
-        }),
-      },
-    ];
-  });
-}
-
-function escalations(events: readonly LogEvent[]): EscalationFact[] {
+function escalations(
+  events: readonly LogEvent[],
+  { answerText, isAnswer, isEscalation }: OrcCatalogue,
+): EscalationFact[] {
   return events.flatMap((e, i) => {
     if (!isEscalation(e)) return [];
     const answer = events.slice(i + 1).find(isAnswer);
@@ -208,8 +159,11 @@ function escalations(events: readonly LogEvent[]): EscalationFact[] {
   });
 }
 
-function waits(events: readonly LogEvent[]): WaitFact[] {
-  return ownerAnswers(events)
+function waits(
+  events: readonly LogEvent[],
+  catalogue: OrcCatalogue,
+): WaitFact[] {
+  return ownerAnswers(events, catalogue)
     .flatMap(({ event, stop, waitedMinutes, besidePrevious }) =>
       stop === null || waitedMinutes === null || besidePrevious
         ? []
@@ -222,7 +176,7 @@ function waits(events: readonly LogEvent[]): WaitFact[] {
                 stop.kind === "escalated" ? "kind" : "command",
               ),
               stop_id: stop.event.id,
-              answer: answerText(event),
+              answer: catalogue.answerText(event),
               answer_id: event.id,
             },
           ],
@@ -234,14 +188,21 @@ function waits(events: readonly LogEvent[]): WaitFact[] {
 export function deliveryFacts(
   delivery: string,
   events: readonly LogEvent[],
+  catalogue: OrcCatalogue,
 ): DeliveryFacts {
   const idsOf = (test: (e: LogEvent) => boolean): string[] =>
     events.filter(test).map((e) => e.id);
-  const runs = buildAttempts(events);
-  const sentBack = idsOf(isSentBackReview);
-  const passed = idsOf(isPassedReview);
+  const runs = buildAttempts(events, catalogue).map(
+    ({ run, events }): BuildAttemptFact => ({
+      id: run.id,
+      outcome: field(run, "outcome"),
+      events,
+    }),
+  );
+  const sentBack = idsOf(catalogue.isSentBackReview);
+  const passed = idsOf(catalogue.isPassedReview);
   const ownerSentBack = idsOf(
-    (e) => isDecision(e) && e.data["decision"] === "sent back",
+    (e) => catalogue.isDecision(e) && e.data["decision"] === "sent back",
   );
   return {
     delivery,
@@ -257,8 +218,8 @@ export function deliveryFacts(
       passed_ids: passed,
     },
     owner_sent_back: { count: ownerSentBack.length, ids: ownerSentBack },
-    escalations: escalations(events),
-    waits: waits(events),
+    escalations: escalations(events, catalogue),
+    waits: waits(events, catalogue),
   };
 }
 

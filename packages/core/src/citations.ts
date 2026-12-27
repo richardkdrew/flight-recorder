@@ -1,9 +1,10 @@
 // The citation check (AGENT-APPS.md section 1): every cited id must be an event id or delivery id that a
-// tool returned during this question, and must exist in the log, checked with one query so a tool result
-// cannot vouch for an id the log lacks.
+// tool returned during this question, and must exist in the log as its catalogue reads it, checked with one query so a
+// tool result cannot vouch for an id the log lacks.
 
 import * as z from "zod";
 
+import type { Catalogue } from "./catalogue.ts";
 import type { LogReader } from "./log.ts";
 
 export interface CitationFailure {
@@ -24,6 +25,7 @@ export async function checkCitations(
   cites: readonly string[],
   returned: ReadonlySet<string>,
   log: LogReader,
+  catalogue: Catalogue,
 ): Promise<CitationCheck> {
   const cited = [...new Set(cites)];
   const rows =
@@ -31,8 +33,8 @@ export async function checkCitations(
       ? []
       : await log.all(
           `SELECT value AS id FROM json_each(?1)
-            WHERE value IN (SELECT id FROM events)
-               OR value IN (SELECT delivery FROM events WHERE delivery IS NOT NULL)`,
+            WHERE value IN (SELECT id FROM ${catalogue.events})
+               OR value IN (SELECT delivery FROM ${catalogue.events} WHERE delivery IS NOT NULL)`,
           [JSON.stringify(cited)],
         );
   const inLog = new Set(rows.map((row) => Found.parse(row).id));

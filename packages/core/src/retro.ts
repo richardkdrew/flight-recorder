@@ -34,6 +34,11 @@ import {
   type ModelRunner,
   type RunnableTool,
 } from "./model.ts";
+import {
+  FRICTION_NOTED,
+  orcCatalogue,
+  OWNER_DECIDED,
+} from "./orc-catalogue.ts";
 import { removePrivateDetail } from "./private-detail.ts";
 import { sha256 } from "./prompt.ts";
 import { ANSWER_TOOL } from "./reply.ts";
@@ -185,7 +190,7 @@ export function isDay(text: string): boolean {
 // ---------------------------------------------------------------------------------------------------------
 // The queries: fixed SQL with numbered parameters, a list as one JSON parameter, and times through julianday().
 
-/** The decision of an orc.owner.decided.v1 row, or null when its data is not JSON. */
+/** The decision of an owner's decision row, or null when its data is not JSON. */
 const decisionOf = (alias: string): string =>
   `CASE WHEN json_valid(${alias}.data) THEN json_extract(${alias}.data, '$.decision') END`;
 
@@ -193,14 +198,14 @@ const decisionOf = (alias: string): string =>
 const ACCEPTED_SQL = `
 SELECT a.delivery AS delivery, a.id AS id, a.time AS time, a.project AS project, a.change AS change
   FROM events AS a
- WHERE a.type = 'orc.owner.decided.v1'
+ WHERE a.type = '${OWNER_DECIDED}'
    AND a.delivery IS NOT NULL
    AND julianday(a.time) IS NOT NULL
    AND ${decisionOf("a")} = 'accepted'
    AND NOT EXISTS (
          SELECT 1 FROM events AS b
           WHERE b.delivery = a.delivery
-            AND b.type = 'orc.owner.decided.v1'
+            AND b.type = '${OWNER_DECIDED}'
             AND ${decisionOf("b")} = 'accepted'
             AND (julianday(b.time) > julianday(a.time)
                  OR (julianday(b.time) = julianday(a.time) AND b.seq > a.seq)))
@@ -218,7 +223,7 @@ SELECT ${LOG_EVENT_COLUMNS} FROM events
 /** Every friction note at or after ?1, to the end of the log, in time order. */
 const NOTES_SQL = `
 SELECT ${LOG_EVENT_COLUMNS} FROM events
- WHERE type = 'orc.friction.noted.v1'
+ WHERE type = '${FRICTION_NOTED}'
    AND julianday(time) >= julianday(?1)
  ORDER BY julianday(time), seq`;
 
@@ -547,8 +552,8 @@ export async function retroWithData(
       change: c.accepted.change,
       project: projectName(c.accepted.project),
       accepted: { id: c.accepted.id, time: c.accepted.time },
-      counts: countsOf(c.events),
-      rows: rowsOf(c.events),
+      counts: countsOf(c.events, orcCatalogue),
+      rows: rowsOf(c.events, orcCatalogue),
       notes: notes
         .filter((n) => noteOwners.get(n.id) === c.accepted.delivery)
         .map(toNote),
@@ -583,7 +588,7 @@ export async function retroWithData(
       accepted: c.accepted.time,
       events: c.events.map(toToolEvent),
       // What `delivery_facts` gives for this delivery, from the same events, so the model need not count.
-      facts: deliveryFacts(c.accepted.delivery, c.events),
+      facts: deliveryFacts(c.accepted.delivery, c.events, orcCatalogue),
     })),
     friction_notes: notes.map((n) => ({
       ...toToolEvent(n),

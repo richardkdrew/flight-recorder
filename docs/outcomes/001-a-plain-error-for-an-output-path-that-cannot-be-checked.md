@@ -1,6 +1,6 @@
 # 001: A plain error for an output path that cannot be checked
 
-**Status:** Proposed  
+**Status:** In progress  
 **Blockers:** None
 
 ## Goal

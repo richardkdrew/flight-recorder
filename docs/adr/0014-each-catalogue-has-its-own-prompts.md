@@ -1,6 +1,7 @@
 # 0014: Each catalogue has its own prompts, and orc's stay as they are
 
-Status: proposed
+Status: accepted
+Decided by: Richard Drew
 Date: 2026-12-28
 Supersedes: the sentence of 0013's Consequences that says `ask.md` and `retro.md` say which values apply to which log
 

@@ -115,14 +115,15 @@ const USAGE = `usage: flight ask "<question>" [--log <file>]
        flight prepare <data set> <file>
 
   ask      answers a question about the factory's deliveries from its event log, which it only reads:
-           by default $XDG_STATE_HOME/orc/events.db, or ~/.local/state/orc/events.db
+           by default $XDG_STATE_HOME/factory/events.db, or ~/.local/state/factory/events.db
   retro    prints a Markdown retro of the last 5 accepted changes, or of those accepted since a day
            in UTC (at most the 20 most recent), from the same log, which it only reads
   propose  prints the same retro, then one proposal for the factory drafted from its causes; at a
            terminal it asks, and opens it as an issue on ${FACTORY_REPO} only when you answer yes
   seed     writes the synthetic data set into a new log at <file>
-  export   writes ${PUBLISHED_PROJECT}'s own events from the log to <file>, private detail removed and each
-           linked to its pull request on ${FLIGHT_RECORDER_REPO}; it never commits the file
+  export   writes ${PUBLISHED_PROJECT}'s own events from orc's log to <file>, private detail removed and each
+           linked to its pull request on ${FLIGHT_RECORDER_REPO}; it never commits the file;
+           by default it reads $XDG_STATE_HOME/orc/events.db, or ~/.local/state/orc/events.db
   prepare  answers the site's suggested questions and runs the retro over a published data set, as
            export writes it, and writes them to <file> as JSON; it never publishes the file
 `;
@@ -260,7 +261,7 @@ async function askCommand(
   deps: CliDeps,
 ): Promise<number> {
   const config = loadConfig(deps.env);
-  const opened = openOrSay(log ?? config.defaultLogPath, deps);
+  const opened = openOrSay(log ?? config.factoryLogPath, deps);
   if (!opened.ok) return 1;
   try {
     if (!(await hasCredential(config.apiKey, deps))) return 1;
@@ -339,7 +340,7 @@ async function retroCommand(
   deps: CliDeps,
 ): Promise<number> {
   const config = loadConfig(deps.env);
-  const opened = openOrSay(log ?? config.defaultLogPath, deps);
+  const opened = openOrSay(log ?? config.factoryLogPath, deps);
   if (!opened.ok) return 1;
   try {
     if (!(await hasCredential(config.apiKey, deps))) return 1;
@@ -393,7 +394,7 @@ async function proposeCommand(
   deps: CliDeps,
 ): Promise<number> {
   const config = loadConfig(deps.env);
-  const opened = openOrSay(log ?? config.defaultLogPath, deps);
+  const opened = openOrSay(log ?? config.factoryLogPath, deps);
   if (!opened.ok) return 1;
   let drafted: RenderedProposal;
   try {
@@ -747,7 +748,7 @@ async function exportCommand(
   deps: CliDeps,
 ): Promise<number> {
   const config = loadConfig(deps.env);
-  const logPath = log ?? config.defaultLogPath;
+  const logPath = log ?? config.orcLogPath;
   const isLog = isLogFile(file, logPath);
   if (!isLog.ok) return checkFailed(isLog.error, deps);
   if (isLog.value) {

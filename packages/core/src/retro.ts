@@ -10,6 +10,7 @@ import { MODEL } from "./ask.ts";
 import {
   chooseCatalogue,
   type Catalogue,
+  type FactoryCatalogue,
   type RetroTerms,
 } from "./catalogue.ts";
 import {
@@ -82,7 +83,7 @@ export interface RetroOptions {
 export interface RetroNote {
   readonly id: string;
   readonly time: string;
-  /** The note with paths and email addresses replaced (ADR 0009); null when it has none. */
+  /** The note with paths and email addresses replaced (ADR 0009, ADR 0015); null when it has none. */
   readonly note: string | null;
 }
 
@@ -283,7 +284,7 @@ function withoutPrivateDetail(value: unknown): unknown {
 }
 
 /**
- * A friction note with its paths and email addresses replaced (ADR 0009), done once as the note is read, so
+ * A friction note of orc's with its paths and email addresses replaced (ADR 0009), done once as the note is read, so
  * what is printed, the data the model receives and a proposal's events all hold the filtered text. Project
  * names stay. When the data is a JSON object only its `noteField` changes; when it is not, the model receives the
  * data itself in the note's place, so every string in it is filtered (the whole text when it is not JSON).
@@ -297,6 +298,35 @@ function filterNote(e: LogEvent, { noteField }: RetroTerms): LogEvent {
   }
   return { ...e, rawData: withoutPrivateDetail(e.rawData) };
 }
+
+/**
+ * An event of the factory's with the paths and email addresses in its data replaced (ADR 0015): in every text, however
+ * deep, but for the fields its catalogue names as safe, so a field the catalogue does not know is filtered too. When
+ * the data is not a JSON object it has no fields, and every string in it is filtered.
+ */
+function filterText(e: LogEvent, catalogue: FactoryCatalogue): LogEvent {
+  if (!isObject(e.rawData)) {
+    return { ...e, rawData: withoutPrivateDetail(e.rawData) };
+  }
+  const safe = catalogue.safeFields(e.type);
+  const data = Object.fromEntries(
+    Object.entries(e.rawData).map(([name, value]) => [
+      name,
+      safe.includes(name) ? value : withoutPrivateDetail(value),
+    ]),
+  );
+  return { ...e, data, rawData: data };
+}
+
+/** A covered delivery's event as the retro uses it, from the moment it is read; one of orc's is as the log holds it. */
+const asRead = (e: LogEvent, catalogue: Catalogue): LogEvent =>
+  catalogue.kind === "factory" ? filterText(e, catalogue) : e;
+
+/** A friction note as the retro uses it, from the moment it is read. */
+const noteAsRead = (e: LogEvent, catalogue: Catalogue): LogEvent =>
+  catalogue.kind === "factory"
+    ? filterText(e, catalogue)
+    : filterNote(e, catalogue.retro);
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -639,7 +669,9 @@ export async function retroWith(
   const deliveryEvents = byDelivery(eventRows);
   const covered: Covered[] = accepted.map((a) => ({
     accepted: a,
-    events: deliveryEvents.get(a.delivery) ?? [],
+    events: (deliveryEvents.get(a.delivery) ?? []).map((e) =>
+      asRead(e, catalogue),
+    ),
   }));
 
   // The range starts at the --since day, or at the earliest event of the deliveries covered.
@@ -654,7 +686,7 @@ export async function retroWith(
     start === null
       ? []
       : (await deps.log.all(notesSql(catalogue), [start])).map((row) =>
-          filterNote(toLogEvent(row), catalogue.retro),
+          noteAsRead(toLogEvent(row), catalogue),
         );
   const noteOwners = new Map(notes.map((n) => [n.id, ownerOf(n, covered)]));
 

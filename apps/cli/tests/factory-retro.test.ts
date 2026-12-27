@@ -2,7 +2,9 @@
 // a section is printed, and what a proposal may not name. The acceptance tests of outcome 002 hold the ordinary cases.
 
 import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, test } from "vitest";
+import * as z from "zod";
 
 import {
   prepareAnswers,
@@ -294,6 +296,112 @@ describe("the model's part", () => {
     expect(ran.stderr).toContain(`proposal withheld: ${why}\n`);
     expect(ran.stdout).not.toContain("## Proposal");
   });
+});
+
+describe("private detail in an event's data (ADR 0015)", () => {
+  const PRIVATE = "see /Users/x/a.ts, mail a.b@example.com";
+  const FILTERED = "see [path], mail [email address]";
+
+  const Request = z.object({
+    messages: z.tuple([z.object({ content: z.string() })]),
+  });
+  const SentEvent = z.object({ id: z.string(), data: z.unknown() });
+  const SentData = z.object({
+    outcomes: z.array(z.object({ events: z.array(SentEvent) })),
+    friction_notes: z.array(SentEvent),
+  });
+
+  /** The data of each event the retro of `log` sends the model, by the event's id. */
+  async function sentFrom(log: string): Promise<Map<string, unknown>> {
+    const ran = await flight(["retro", "--log", log], [NOTHING]);
+    const { content } = Request.parse(ran.sent[0]?.body).messages[0];
+    const json = content.slice(
+      content.indexOf("<retro>") + "<retro>".length,
+      content.lastIndexOf("</retro>"),
+    );
+    const { outcomes, friction_notes } = SentData.parse(JSON.parse(json));
+    return new Map(
+      [...outcomes.flatMap((o) => o.events), ...friction_notes].map((e) => [
+        e.id,
+        e.data,
+      ]),
+    );
+  }
+
+  // Written out again here, so naming one more field as safe is a decision this test asks about.
+  const SAFE: Readonly<Record<string, readonly string[]>> = {
+    "agent.finished.v2": ["session", "role", "harness", "brief", "outcome"],
+    "checks.recorded.v2": ["session", "commit"],
+    "command.finished.v1": ["session", "outcome"],
+    "decision.made.v2": ["session", "commit", "decision", "by", "role"],
+    "eval.finished.v2": ["session", "role", "harness"],
+    "friction.noted.v1": ["session", "by"],
+    "outcome.created.v1": ["session", "by"],
+    "outcome.status_changed.v1": ["session", "status", "by"],
+    "review.recorded.v2": ["session", "commit", "verdict", "harness"],
+    "session.started.v1": ["session", "harness", "brief"],
+    "task.created.v1": ["session", "by"],
+    "task.merged.v2": ["session", "commit", "by"],
+    "task.pushed.v2": ["session", "commit", "role"],
+    "task.stopped.v1": ["session", "commit", "reason", "kinds", "whose"],
+    "tests.frozen.v2": ["session", "commit", "tree", "by"],
+  };
+  /** Every field any type has, and others that none has. */
+  const FIELDS = [
+    ...new Set(Object.values(SAFE).flat()),
+    ...["title", "issue", "allowed", "stops", "command", "failed", "model"],
+    ...["exact_model", "harness_version", "effort", "factory", "criteria"],
+    ...["comment", "constructor"],
+  ];
+
+  test.each(Object.entries(SAFE))(
+    "every field of a factory.%s is filtered but for its safe ones",
+    async (type, safe) => {
+      const data = Object.fromEntries(FIELDS.map((name) => [name, PRIVATE]));
+      const sent = await sentFrom(
+        makeLog([...TWO, at("c1", "09:10", type, data)]),
+      );
+      expect(sent.get(hex32("c1"))).toEqual(
+        Object.fromEntries(
+          FIELDS.map((name) => [
+            name,
+            safe.includes(name) ? PRIVATE : FILTERED,
+          ]),
+        ),
+      );
+    },
+  );
+
+  test("a safe field's name makes nothing safe deeper in the data, and numbers, true, false and null stay", async () => {
+    const data = { extra: { role: PRIVATE, list: [PRIVATE, 3, true, null] } };
+    const sent = await sentFrom(
+      makeLog([...TWO, at("c1", "09:10", "agent.finished.v2", data)]),
+    );
+    expect(sent.get(hex32("c1"))).toEqual({
+      extra: { role: FILTERED, list: [FILTERED, 3, true, null] },
+    });
+  });
+
+  test.each([
+    ["text that is not JSON", PRIVATE, FILTERED],
+    [
+      "a JSON list",
+      JSON.stringify([PRIVATE, { by: PRIVATE }]),
+      [FILTERED, { by: FILTERED }],
+    ],
+  ])(
+    "when an event's data is %s, every string in it is filtered",
+    async (_, raw, expected) => {
+      const log = makeLog([...TWO, at("c1", "09:10", "decision.made.v2")]);
+      const db = new DatabaseSync(log);
+      db.prepare("UPDATE events SET data = ? WHERE id = ?").run(
+        raw,
+        hex32("c1"),
+      );
+      db.close();
+      expect((await sentFrom(log)).get(hex32("c1"))).toEqual(expected);
+    },
+  );
 });
 
 describe("the instructions for the factory's log", () => {

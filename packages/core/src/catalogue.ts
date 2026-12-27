@@ -97,6 +97,11 @@ export type Decider = "owner" | "chief";
 
 export interface FactoryCatalogue extends CommonCatalogue {
   readonly kind: "factory";
+  /**
+   * The fields of a type's data whose text is safe, since the factory fixes its values or its form: a retro filters
+   * the text of every other field (ADR 0015).
+   */
+  readonly safeFields: (type: string) => readonly string[];
   readonly isReview: (e: LogEvent) => boolean;
   readonly isSentBackReview: (e: LogEvent) => boolean;
   readonly isPassedReview: (e: LogEvent) => boolean;

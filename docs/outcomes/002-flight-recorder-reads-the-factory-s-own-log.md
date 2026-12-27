@@ -25,7 +25,7 @@ Not doing: the published data set and the site, which keep showing orc's history
 
 ## Tasks
 
-- [ ] Task (issue, pull requests)
+- [ ] #44 With no --log, ask, retro and propose read the factory's log (criteria 002.1, 002.5, 002.8)
 
 ## Key decisions
 
@@ -34,3 +34,4 @@ Not doing: the published data set and the site, which keep showing orc's history
 - The core keeps orc's catalogue beside the factory's and uses the factory's for any log that holds a factory event, orc's otherwise: flight prepare and the published data set need orc's counts anyway, and the frozen tests, flight seed and the README's first steps keep working.
 - On a factory log a delivery is a project and an outcome together, since outcomes are numbered per project and two projects can each have a 001.
 - On a factory log the retro covers outcomes the Owner made Complete, since a delivery is an outcome and Complete is the Owner's acceptance.
+- orc's catalogue is deprecated: kept only to read history, with no new features, and removed once the site's data set is exported from the factory's log, in a later outcome.

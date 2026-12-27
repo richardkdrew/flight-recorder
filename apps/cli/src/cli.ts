@@ -15,6 +15,7 @@ import * as z from "zod";
 
 import {
   ask,
+  ASK_FACTORY_PROMPT_URL,
   ASK_PROMPT_URL,
   exportEvents,
   FLIGHT_RECORDER_REPO,
@@ -268,6 +269,7 @@ async function askCommand(
       log: opened.value.reader,
       model: anthropicRunner(config.apiKey, deps.fetch),
       prompt: readFileSync(ASK_PROMPT_URL, "utf8"),
+      factoryPrompt: readFileSync(ASK_FACTORY_PROMPT_URL, "utf8"),
       clock,
       signal: deps.signal,
       limits: deps.limits,

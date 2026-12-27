@@ -6,6 +6,7 @@
 import * as z from "zod";
 
 import { projectMatches, type LogReader } from "./log.ts";
+import { FRICTION_NOTED } from "./orc-catalogue.ts";
 import { removePrivateDetail } from "./private-detail.ts";
 import { logProjectNames } from "./propose.ts";
 import type { Result } from "./result.ts";
@@ -64,8 +65,6 @@ const ExportRow = z.object({
 });
 
 type ExportRow = z.infer<typeof ExportRow>;
-
-const FRICTION_NOTE = "orc.friction.noted.v1";
 
 const MS_PER_DAY = 86_400_000;
 
@@ -161,7 +160,7 @@ export async function exportEvents<F>(
   let unlinked = 0;
   const lines = rows.map((row) => {
     let value = data.get(row.id);
-    if (row.type === FRICTION_NOTE) {
+    if (row.type === FRICTION_NOTED) {
       notes += 1;
       const parsed = NoteData.safeParse(value);
       if (parsed.success) {

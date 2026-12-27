@@ -53,6 +53,25 @@ Review findings, escalations and the owner's decisions in words live on each cha
 The time from one command ending to the next starting is time the change waited on the owner, since nothing runs between two commands.
 `orc stats` already reports four numbers for each factory version: changes accepted first time against those sent back, minutes waiting on the owner, review rounds and cost per change, and problems found after the merge.
 
+## The two catalogues
+
+The table above is orc's log, which no longer grows.
+The factory that builds Flight Recorder now, `richardkdrew/agentic-software-factory-v3`, keeps a log with the same table and its own event types, listed in its `docs/events.md`.
+The core reads both, each through its own catalogue (ADR 0013):
+
+- **A catalogue says what an event is:** a build attempt, a review, a stop or a decision, how a delivery is named, and how the tools describe the log to the model.
+  `orc-catalogue.ts` and `factory-catalogue.ts` are the only files of the core that name an event type, which a unit test checks (`apps/cli/tests/factory-log.test.ts`).
+- **The log chooses:** `flight ask` asks once, before any request, whether the log holds an event whose type starts `factory.`, and reads it with the factory's catalogue if so, with orc's otherwise.
+  `flight prepare` always uses orc's, since the published data set is orc's history.
+- **orc's catalogue is deprecated:** it gets no new count, field or tool, and what it gives stays as it is, byte for byte.
+- **On the factory's log** every tool and the citation check read only the types the factory still writes; retired types and orc's are as if they were not there.
+  A delivery is one project's outcome, named `<project>/<outcome>`, such as `flight-recorder/001-a-plain-error`, the name the tools take and return and an answer cites; its changes are its tasks, by issue number; an eval's events belong to none.
+- **Its facts** are build attempts (builder runs), reviews with their findings, stops with who allowed each, the Owner's and the Chief's decisions, and the waits on the Owner, each with its event ids (`factory-facts.ts`).
+  A build attempt's events, a stop's allowance and a wait are matched within one task, since an outcome's tasks can be built at the same time.
+- **Each catalogue has its own instructions:** `prompts/ask.md` for orc's, `prompts/ask-factory.md` for the factory's; the runtime passes both, and the core uses the one its catalogue names.
+
+Not yet: `flight retro` and `flight propose` still count orc's events alone, whatever the log holds.
+
 ## The factory's flow, as the app must describe it
 
 1. **Spec:** the design agent drafts; a model from another vendor reviews it once; the owner approves it.
@@ -73,7 +92,7 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
 
 - Its tools only read: `describe_log`, `list_deliveries`, `read_delivery`, `find_events` and `delivery_facts`, each made of fixed queries with parameters.
   No tool takes SQL from the model.
-- `delivery_facts` gives each delivery's counts and waiting times with the event ids behind them, worked out by the same code as a retro's change sections, so the model never counts events and the two always agree; a retro's model receives the same facts for each change it covers.
+- `delivery_facts` gives each delivery's counts and waiting times with the event ids behind them, worked out in `delivery-events.ts`, the same code as a retro's change sections, so the model never counts events and the two always agree; a retro's model receives the same facts for each change it covers.
 - Every tool's result has a size cap and says when it was cut, and every question has a cap on model calls and a timeout, and says so plainly when it hits one.
 - Its final reply is a call of a sixth tool, `answer`, whose input schema is the reply's form: an answer with the ids it cites, or "not enough data yet" with what it would need.
   The core takes that call as the reply and stops the loop, so the runner never runs it; a final message with no tool call is read as the reply's JSON instead. The core's own schema checks the reply either way, and a reply that fails it is rejected.
@@ -92,7 +111,7 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
 
 ## Parts
 
-- **`packages/core`:** the agent: its tools, its prompts (as files), the citation check, the "not enough data" rule and the limits.
+- **`packages/core`:** the agent: its tools, its two catalogues, its prompts (as files), the citation check, the "not enough data" rule and the limits.
   It reaches data only through a small interface for read-only queries, so it never knows whether the data is a local SQLite file or D1, and the model only through a tool runner the runtime passes in.
   The queries are the core's own fixed SQL, which runs on SQLite and on D1 alike.
   `make pack-core`, run on a release's tagged commit, packs the core, built to JavaScript with `tsc` and with its prompts, as `dist/core/flight-core-<version>.tgz`, named after the tag, and orc's release attaches that tarball to the GitHub release, once its factory change for a project's release files is in, with no step by hand; the site installs it from the release's download URL, checked by its lockfile, and that is the only way the core leaves this repository (ADR 0012).
@@ -118,7 +137,7 @@ The repository follows the owner's `AGENT-APPS.md` and `TYPESCRIPT.md` standards
   A proposal is something the owner reads and acts on, and the owner merges every factory change.
   The SDK may refresh an expired Anthropic CLI sign-in and rewrite that sign-in's own credentials file, just as `ant` does; Flight Recorder's code writes nothing there.
   `flight seed` and `flight export` write only the file named on their command line, and never commit it.
-- **Grounded.** Every claim cites event ids or delivery ids, with counts.
+- **Grounded.** Every claim cites event ids or delivery ids (on the factory's log, delivery names), with counts.
   The core checks every citation before an answer is shown: each cited id exists and came from a tool in that same answer, or, in a retro, from the data the core sent.
   When the data is too thin, it says "not enough data yet" and what it would need.
 - **Counted by code.** Build attempts, review rounds, send-backs, escalations and waiting times are worked out by the core, in one place, and the model only reports them.

@@ -29,3 +29,11 @@ export function projectMatches(n: number): string {
   const p = `?${String(n)}`;
   return `(${p} IS NULL OR rtrim(project, '/') = ${p} OR substr(rtrim(project, '/'), -length(${p}) - 1) = '/' || ${p})`;
 }
+
+const TRIMMED = "rtrim(project, '/')";
+
+/**
+ * The SQL expression of a project's last path segment, which agrees with `projectName`: SQLite cannot search from the
+ * end, so it trims every character but `/` off the end and takes what follows.
+ */
+export const PROJECT_NAME_SQL = `substr(${TRIMMED}, length(rtrim(${TRIMMED}, replace(${TRIMMED}, '/', ''))) + 1)`;

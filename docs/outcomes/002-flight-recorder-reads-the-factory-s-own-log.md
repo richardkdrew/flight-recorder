@@ -1,6 +1,6 @@
 # 002: Flight Recorder reads the factory's own log
 
-**Status:** In progress  
+**Status:** Verifying  
 **Blockers:** None
 
 ## Goal

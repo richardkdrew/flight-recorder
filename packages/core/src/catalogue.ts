@@ -32,6 +32,28 @@ export interface ToolWording {
   readonly factsNeverCut: string;
 }
 
+/** What a retro and its proposal read and say that depends on whose log they read. */
+export interface RetroTerms {
+  /** The SQL condition that the event `alias` is the Owner accepting its delivery. */
+  readonly accepted: (alias: string) => string;
+  /**
+   * The SQL condition that the event `alias` settles whether its delivery is accepted: a delivery is covered when its
+   * latest such event is an acceptance.
+   */
+  readonly settles: (alias: string) => string;
+  /** The type of a friction note, and the field of its data that holds the note's text. */
+  readonly noteType: string;
+  readonly noteField: string;
+  /** What the retro calls the deliveries it covers, and their acceptance. */
+  readonly words: {
+    readonly one: string;
+    readonly many: string;
+    readonly accepted: string;
+    /** What causes need, said before how many there are. */
+    readonly needs: string;
+  };
+}
+
 interface CommonCatalogue {
   /**
    * What a query reads after `FROM`: the log's events as this catalogue sees them, with the log's own columns, so
@@ -39,6 +61,9 @@ interface CommonCatalogue {
    */
   readonly events: string;
   readonly wording: ToolWording;
+  readonly retro: RetroTerms;
+  /** The repository of the factory that wrote the log, where a confirmed proposal is opened as an issue. */
+  readonly repository: string;
   /** One build attempt; no other event is recorded for it. */
   readonly isBuildAttempt: (e: LogEvent) => boolean;
   /** What an event did to the build attempt before it; null when it neither set it back, stopped it nor decided it. */
@@ -84,6 +109,12 @@ export interface FactoryCatalogue extends CommonCatalogue {
 }
 
 export type Catalogue = OrcCatalogue | FactoryCatalogue;
+
+/** The catalogue a retro or a proposal was made with, by the `catalogue` it holds: none when it is orc's. */
+export const catalogueOf = (made: {
+  readonly catalogue?: "factory" | undefined;
+}): Catalogue =>
+  made.catalogue === "factory" ? factoryCatalogue : orcCatalogue;
 
 /** A row when the log holds any event of the factory's, whether or not its catalogue still counts the type. */
 const FACTORY_EVENT_SQL =

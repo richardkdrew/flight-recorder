@@ -1,11 +1,17 @@
-// A retro (ADR 0004, ADR 0011): the code builds each covered change's section from fixed queries, and the model,
-// in one call offering only its `answer` tool, writes only the causes that repeat and what went well over the events
-// the code chose and each change's delivery facts. A reply withheld or not in the expected form is asked once more.
+// A retro (ADR 0004, ADR 0011): the code builds the section of each covered delivery, a change on orc's log and an
+// outcome on the factory's (ADR 0013), from fixed queries, and the model, in one call offering only its `answer` tool,
+// writes only the causes that repeat and what went well over the events the code chose and each delivery's facts. A
+// reply withheld or not in the expected form is asked once more.
 // The core checks every id the model cites against the data it sent, and counts each cause itself.
 
 import * as z from "zod";
 
 import { MODEL } from "./ask.ts";
+import {
+  chooseCatalogue,
+  type Catalogue,
+  type RetroTerms,
+} from "./catalogue.ts";
 import {
   byDelivery,
   countsOf,
@@ -18,6 +24,10 @@ import {
   type RetroRow,
 } from "./delivery-events.ts";
 import { deliveryFacts } from "./delivery-facts.ts";
+import {
+  factoryDeliveryFacts,
+  type FactoryDeliveryFacts,
+} from "./factory-facts.ts";
 import {
   resolveLimits,
   RETRO_DATA_LIMIT_BYTES,
@@ -34,13 +44,8 @@ import {
   type ModelRunner,
   type RunnableTool,
 } from "./model.ts";
-import {
-  FRICTION_NOTED,
-  orcCatalogue,
-  OWNER_DECIDED,
-} from "./orc-catalogue.ts";
 import { removePrivateDetail } from "./private-detail.ts";
-import { sha256 } from "./prompt.ts";
+import { promptFor, sha256 } from "./prompt.ts";
 import { ANSWER_TOOL } from "./reply.ts";
 import type { Result } from "./result.ts";
 import { assertPriced, costUsd, type Spending } from "./spending.ts";
@@ -59,8 +64,10 @@ export interface RetroDeps {
   readonly spending?: Spending | undefined;
   /** Told each step as it happens, so a visitor can watch the retro run; a question reports none. */
   readonly onProgress?: ((step: RetroProgress) => void) | undefined;
-  /** The text of prompts/retro.md, which the entry point reads. */
+  /** The text of prompts/retro.md, for a log of orc's, which the entry point reads. */
   readonly prompt: string;
+  /** The text of prompts/retro-factory.md, for the factory's log; a runtime that only reads orc's may leave it out. */
+  readonly factoryPrompt?: string | undefined;
   /** Milliseconds from any fixed point; only differences are used. */
   readonly clock: () => number;
   readonly signal?: AbortSignal | undefined;
@@ -68,7 +75,7 @@ export interface RetroDeps {
 }
 
 export interface RetroOptions {
-  /** A UTC day, YYYY-MM-DD: cover every change accepted since its start, up to RETRO_MOST. */
+  /** A UTC day, YYYY-MM-DD: cover every delivery accepted since its start, up to RETRO_MOST. */
   readonly since?: string | undefined;
 }
 
@@ -79,28 +86,53 @@ export interface RetroNote {
   readonly note: string | null;
 }
 
-export interface RetroChange {
+interface CoveredSection {
   readonly delivery: string;
-  readonly change: string | null;
   /** The last segment of the project's folder path. */
   readonly project: string | null;
-  /** The latest decision `accepted`. */
+  /** The latest acceptance. */
   readonly accepted: { readonly id: string; readonly time: string };
-  readonly counts: RetroCounts;
-  readonly rows: readonly RetroRow[];
   readonly notes: readonly RetroNote[];
 }
 
-/** The facts of a retro's change sections, which the code builds whatever the model does. */
-export interface RetroFacts {
+/** A section on orc's log: one accepted change. */
+export interface RetroChange extends CoveredSection {
+  readonly change: string | null;
+  readonly counts: RetroCounts;
+  readonly rows: readonly RetroRow[];
+}
+
+/** A section on the factory's log: one outcome the Owner made Complete, its `delivery` named `<project>/<outcome>`. */
+export interface FactoryRetroChange extends CoveredSection {
+  /** The outcome's own name, without its project. */
+  readonly outcome: string;
+  /** What `delivery_facts` gives for it. */
+  readonly facts: FactoryDeliveryFacts;
+}
+
+interface CommonRetroFacts {
   readonly since: string | null;
-  /** Oldest acceptance first. */
-  readonly changes: readonly RetroChange[];
-  /** True when `since` covered more changes than RETRO_MOST and the older ones were left out. */
+  /** True when `since` covered more deliveries than RETRO_MOST and the older ones were left out. */
   readonly leftOut: boolean;
-  /** Notes in the range that belong to no covered change. */
+  /** Notes in the range that belong to no covered delivery. */
   readonly otherNotes: readonly RetroNote[];
 }
+
+export interface OrcRetroFacts extends CommonRetroFacts {
+  /** Never there: what a retro gives on orc's log is as it was before there were two catalogues. */
+  readonly catalogue?: undefined;
+  /** Oldest acceptance first. */
+  readonly changes: readonly RetroChange[];
+}
+
+export interface FactoryRetroFacts extends CommonRetroFacts {
+  readonly catalogue: "factory";
+  /** The outcomes covered, oldest acceptance first. */
+  readonly changes: readonly FactoryRetroChange[];
+}
+
+/** The facts of a retro's sections, which the code builds whatever the model does; `catalogue` says whose log it is. */
+export type RetroFacts = OrcRetroFacts | FactoryRetroFacts;
 
 /** What the one model call did (AGENT-APPS.md section 7, without cost for now). */
 export interface RetroRecord {
@@ -190,23 +222,17 @@ export function isDay(text: string): boolean {
 // ---------------------------------------------------------------------------------------------------------
 // The queries: fixed SQL with numbered parameters, a list as one JSON parameter, and times through julianday().
 
-/** The decision of an owner's decision row, or null when its data is not JSON. */
-const decisionOf = (alias: string): string =>
-  `CASE WHEN json_valid(${alias}.data) THEN json_extract(${alias}.data, '$.decision') END`;
-
-/** Each delivery's latest acceptance, at or after ?1 when it is given, latest first, at most ?2. */
-const ACCEPTED_SQL = `
+/** Each accepted delivery's latest acceptance, at or after ?1 when it is given, latest first, at most ?2. */
+const acceptedSql = ({ events, retro }: Catalogue): string => `
 SELECT a.delivery AS delivery, a.id AS id, a.time AS time, a.project AS project, a.change AS change
-  FROM events AS a
- WHERE a.type = '${OWNER_DECIDED}'
+  FROM ${events} AS a
+ WHERE ${retro.accepted("a")}
    AND a.delivery IS NOT NULL
    AND julianday(a.time) IS NOT NULL
-   AND ${decisionOf("a")} = 'accepted'
    AND NOT EXISTS (
-         SELECT 1 FROM events AS b
+         SELECT 1 FROM ${events} AS b
           WHERE b.delivery = a.delivery
-            AND b.type = '${OWNER_DECIDED}'
-            AND ${decisionOf("b")} = 'accepted'
+            AND ${retro.settles("b")}
             AND (julianday(b.time) > julianday(a.time)
                  OR (julianday(b.time) = julianday(a.time) AND b.seq > a.seq)))
    AND (?1 IS NULL OR julianday(a.time) >= julianday(?1))
@@ -214,16 +240,16 @@ SELECT a.delivery AS delivery, a.id AS id, a.time AS time, a.project AS project,
  LIMIT ?2`;
 
 /** Every event of the deliveries in ?1, in time order. */
-const DELIVERY_EVENTS_SQL = `
-SELECT ${LOG_EVENT_COLUMNS} FROM events
+const deliveryEventsSql = ({ events }: Catalogue): string => `
+SELECT ${LOG_EVENT_COLUMNS} FROM ${events}
  WHERE delivery IN (SELECT value FROM json_each(?1))
    AND julianday(time) IS NOT NULL
  ORDER BY julianday(time), seq`;
 
 /** Every friction note at or after ?1, to the end of the log, in time order. */
-const NOTES_SQL = `
-SELECT ${LOG_EVENT_COLUMNS} FROM events
- WHERE type = '${FRICTION_NOTED}'
+const notesSql = ({ events, retro }: Catalogue): string => `
+SELECT ${LOG_EVENT_COLUMNS} FROM ${events}
+ WHERE type = '${retro.noteType}'
    AND julianday(time) >= julianday(?1)
  ORDER BY julianday(time), seq`;
 
@@ -259,14 +285,14 @@ function withoutPrivateDetail(value: unknown): unknown {
 /**
  * A friction note with its paths and email addresses replaced (ADR 0009), done once as the note is read, so
  * what is printed, the data the model receives and a proposal's events all hold the filtered text. Project
- * names stay. When the data is a JSON object only its `note` changes; when it is not, the model receives the
+ * names stay. When the data is a JSON object only its `noteField` changes; when it is not, the model receives the
  * data itself in the note's place, so every string in it is filtered (the whole text when it is not JSON).
  */
-function filterNote(e: LogEvent): LogEvent {
+function filterNote(e: LogEvent, { noteField }: RetroTerms): LogEvent {
   if (isObject(e.rawData)) {
-    const note = e.data["note"];
+    const note = e.data[noteField];
     if (typeof note !== "string") return e;
-    const data = { ...e.data, note: withoutPathsOrAddresses(note) };
+    const data = { ...e.data, [noteField]: withoutPathsOrAddresses(note) };
     return { ...e, data, rawData: data };
   }
   return { ...e, rawData: withoutPrivateDetail(e.rawData) };
@@ -290,7 +316,7 @@ function toToolEvent(e: LogEvent): ToolEvent {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// The change sections.
+// The sections of the deliveries covered.
 
 interface Covered {
   readonly accepted: z.infer<typeof AcceptedRow>;
@@ -315,11 +341,81 @@ function ownerOf(note: LogEvent, covered: readonly Covered[]): string | null {
   return best?.delivery ?? null;
 }
 
-const toNote = (e: LogEvent): RetroNote => ({
-  id: e.id,
-  time: e.time,
-  note: typeof e.data["note"] === "string" ? e.data["note"] : null,
-});
+function toNote(e: LogEvent, { noteField }: RetroTerms): RetroNote {
+  const note = e.data[noteField];
+  return {
+    id: e.id,
+    time: e.time,
+    note: typeof note === "string" ? note : null,
+  };
+}
+
+interface Sections {
+  readonly facts: RetroFacts;
+  /** What the data the model receives calls the deliveries covered. */
+  readonly key: "changes" | "outcomes";
+  /** Each delivery covered as the model receives it, but for its events. */
+  readonly entries: readonly {
+    readonly about: Readonly<Record<string, unknown>>;
+    /** What `delivery_facts` gives for this delivery, from the same events, so the model need not count. */
+    readonly facts: unknown;
+  }[];
+}
+
+/** The section of each delivery covered, for the retro and for the model, counted by the catalogue's own facts. */
+function sectionsOf(
+  catalogue: Catalogue,
+  covered: readonly Covered[],
+  common: CommonRetroFacts,
+  notesOf: (delivery: string) => readonly RetroNote[],
+): Sections {
+  const section = ({ accepted }: Covered): CoveredSection => ({
+    delivery: accepted.delivery,
+    project: projectName(accepted.project),
+    accepted: { id: accepted.id, time: accepted.time },
+    notes: notesOf(accepted.delivery),
+  });
+  if (catalogue.kind === "factory") {
+    const changes = covered.map((c) => {
+      const { delivery } = c.accepted;
+      return {
+        ...section(c),
+        // `<project>/<outcome>`, and a project's name holds no slash.
+        outcome: delivery.slice(delivery.indexOf("/") + 1),
+        facts: factoryDeliveryFacts(delivery, c.events, catalogue),
+      };
+    });
+    return {
+      facts: { ...common, catalogue: "factory", changes },
+      key: "outcomes",
+      entries: changes.map(({ delivery, project, accepted, facts }) => ({
+        about: { delivery, project, made_complete: accepted.time },
+        facts,
+      })),
+    };
+  }
+  return {
+    facts: {
+      ...common,
+      changes: covered.map((c) => ({
+        ...section(c),
+        change: c.accepted.change,
+        counts: countsOf(c.events, catalogue),
+        rows: rowsOf(c.events, catalogue),
+      })),
+    },
+    key: "changes",
+    entries: covered.map(({ accepted, events }) => ({
+      about: {
+        delivery: accepted.delivery,
+        change: accepted.change,
+        project: projectName(accepted.project),
+        accepted: accepted.time,
+      },
+      facts: deliveryFacts(accepted.delivery, events, catalogue),
+    })),
+  };
+}
 
 // ---------------------------------------------------------------------------------------------------------
 // The model's reply.
@@ -457,7 +553,7 @@ const encoder = new TextEncoder();
 // ---------------------------------------------------------------------------------------------------------
 
 /**
- * What a retro sent the model, which a proposal rests on: the covered change each id belongs to (null for a
+ * What a retro sent the model, which a proposal rests on: the covered delivery each id belongs to (null for a
  * note under none), the covered deliveries, and each event as the model received it.
  */
 export interface RetroSent {
@@ -493,10 +589,22 @@ const RETRIED_FAILURES: ReadonlySet<RetroFailure["kind"]> = new Set([
 ]);
 
 /**
- * A retro, what it sent the model, and its first attempt's record when it was asked once more. Every command runs
- * the retro through here, so `flight retro`, `flight propose` and `flight prepare` retry it the same way.
+ * A retro, what it sent the model, and its first attempt's record when it was asked once more, over a log read with
+ * the catalogue the log chooses (ADR 0013).
  */
 export async function retroWithData(
+  deps: RetroDeps,
+  options: RetroOptions = {},
+): Promise<RetroRun> {
+  return retroWith(await chooseCatalogue(deps.log), deps, options);
+}
+
+/**
+ * `retroWithData()` over a log whose catalogue is already known. Every command runs the retro through here, so
+ * `flight retro`, `flight propose` and `flight prepare` retry it the same way.
+ */
+export async function retroWith(
+  catalogue: Catalogue,
   deps: RetroDeps,
   options: RetroOptions = {},
 ): Promise<RetroRun> {
@@ -505,6 +613,12 @@ export async function retroWithData(
     throw new Error(`since must be a day as YYYY-MM-DD, not ${since}`);
   }
   assertPriced(deps.modelId ?? MODEL, deps.spending);
+  const prompt = promptFor(
+    catalogue,
+    deps.prompt,
+    deps.factoryPrompt,
+    "factoryPrompt",
+  );
   // A question's limits, but with the retro's own output cap unless the caller overrides it.
   const limits = resolveLimits({
     ...deps.limits,
@@ -512,14 +626,14 @@ export async function retroWithData(
   });
   const most = since === null ? RETRO_LAST : RETRO_MOST;
 
-  // The changes covered: the latest acceptances, oldest first.
+  // The deliveries covered: the latest acceptances, oldest first.
   const acceptedRows = (
-    await deps.log.all(ACCEPTED_SQL, [since, most + 1])
+    await deps.log.all(acceptedSql(catalogue), [since, most + 1])
   ).map((row) => AcceptedRow.parse(row));
   const leftOut = since !== null && acceptedRows.length > most;
   const accepted = acceptedRows.slice(0, most).reverse();
 
-  const eventRows = await deps.log.all(DELIVERY_EVENTS_SQL, [
+  const eventRows = await deps.log.all(deliveryEventsSql(catalogue), [
     JSON.stringify(accepted.map((a) => a.delivery)),
   ]);
   const deliveryEvents = byDelivery(eventRows);
@@ -528,7 +642,7 @@ export async function retroWithData(
     events: deliveryEvents.get(a.delivery) ?? [],
   }));
 
-  // The range starts at the --since day, or at the earliest event of the changes covered.
+  // The range starts at the --since day, or at the earliest event of the deliveries covered.
   const earliest = covered
     .flatMap((c) => c.events.slice(0, 1))
     .reduce<LogEvent | null>(
@@ -539,27 +653,21 @@ export async function retroWithData(
   const notes =
     start === null
       ? []
-      : (await deps.log.all(NOTES_SQL, [start])).map((row) =>
-          filterNote(toLogEvent(row)),
+      : (await deps.log.all(notesSql(catalogue), [start])).map((row) =>
+          filterNote(toLogEvent(row), catalogue.retro),
         );
   const noteOwners = new Map(notes.map((n) => [n.id, ownerOf(n, covered)]));
 
-  const facts: RetroFacts = {
-    since,
-    leftOut,
-    changes: covered.map((c) => ({
-      delivery: c.accepted.delivery,
-      change: c.accepted.change,
-      project: projectName(c.accepted.project),
-      accepted: { id: c.accepted.id, time: c.accepted.time },
-      counts: countsOf(c.events, orcCatalogue),
-      rows: rowsOf(c.events, orcCatalogue),
-      notes: notes
-        .filter((n) => noteOwners.get(n.id) === c.accepted.delivery)
-        .map(toNote),
-    })),
-    otherNotes: notes.filter((n) => noteOwners.get(n.id) === null).map(toNote),
-  };
+  const notesOf = (delivery: string | null): RetroNote[] =>
+    notes
+      .filter((n) => noteOwners.get(n.id) === delivery)
+      .map((n) => toNote(n, catalogue.retro));
+  const { facts, key, entries } = sectionsOf(
+    catalogue,
+    covered,
+    { since, leftOut, otherNotes: notesOf(null) },
+    notesOf,
+  );
   // The same object the result carries, so a visitor sees the code's sections before the model's causes.
   deps.onProgress?.({ kind: "facts", facts });
 
@@ -570,7 +678,7 @@ export async function retroWithData(
         value: {
           ...facts,
           kind: "not_enough_data",
-          needs: `causes need at least 2 accepted changes, and this range has ${String(covered.length)}`,
+          needs: `${catalogue.retro.words.needs}, and this range has ${String(covered.length)}`,
           record: null,
         },
       },
@@ -579,23 +687,20 @@ export async function retroWithData(
     };
   }
 
-  // The data the model receives: the covered changes' events and the friction notes in the range.
-  const data = {
-    changes: covered.map((c) => ({
-      delivery: c.accepted.delivery,
-      change: c.accepted.change,
-      project: projectName(c.accepted.project),
-      accepted: c.accepted.time,
-      events: c.events.map(toToolEvent),
-      // What `delivery_facts` gives for this delivery, from the same events, so the model need not count.
-      facts: deliveryFacts(c.accepted.delivery, c.events, orcCatalogue),
+  // The data the model receives: the covered deliveries' events and the friction notes in the range.
+  const sentEvents = covered.map((c) => c.events.map(toToolEvent));
+  const sentNotes = notes.map((n) => ({
+    ...toToolEvent(n),
+    printed_under: noteOwners.get(n.id) ?? null,
+  }));
+  const json = JSON.stringify({
+    [key]: entries.map(({ about, facts }, i) => ({
+      ...about,
+      events: sentEvents[i],
+      facts,
     })),
-    friction_notes: notes.map((n) => ({
-      ...toToolEvent(n),
-      printed_under: noteOwners.get(n.id) ?? null,
-    })),
-  };
-  const json = JSON.stringify(data);
+    friction_notes: sentNotes,
+  });
   const bytes = encoder.encode(json).length;
   if (bytes > RETRO_DATA_LIMIT_BYTES) {
     return {
@@ -608,7 +713,7 @@ export async function retroWithData(
     };
   }
 
-  // Which covered change each id in the data belongs to; a note under no change belongs to none.
+  // Which covered delivery each id in the data belongs to; a note under none belongs to none.
   const owners = new Map<string, string | null>();
   for (const c of covered) {
     owners.set(c.accepted.delivery, c.accepted.delivery);
@@ -620,23 +725,14 @@ export async function retroWithData(
     owners,
     deliveries,
     events: new Map<string, unknown>([
-      ...data.changes.flatMap((c) => c.events.map((e) => [e.id, e] as const)),
-      ...data.friction_notes.map((n) => [n.id, n] as const),
+      ...sentEvents.flat().map((e) => [e.id, e] as const),
+      ...sentNotes.map((n) => [n.id, n] as const),
     ]),
   };
 
-  const promptHash = await sha256(deps.prompt);
+  const asked = { prompt, promptHash: await sha256(prompt), json };
   const attempt = (purpose: "retro" | "retro_retry"): Promise<RetroResult> =>
-    callModel(
-      deps,
-      limits,
-      json,
-      promptHash,
-      facts,
-      owners,
-      deliveries,
-      purpose,
-    );
+    callModel(deps, limits, asked, facts, owners, deliveries, purpose);
   const first = await attempt("retro");
   if (first.ok || !RETRIED_FAILURES.has(first.error.kind)) {
     return { result: first, sent, firstAttempt: null };
@@ -652,8 +748,11 @@ export async function retroWithData(
 async function callModel(
   deps: RetroDeps,
   limits: ReturnType<typeof resolveLimits>,
-  json: string,
-  promptHash: string,
+  asked: {
+    readonly prompt: string;
+    readonly promptHash: string;
+    readonly json: string;
+  },
   facts: RetroFacts,
   owners: ReadonlyMap<string, string | null>,
   deliveries: ReadonlySet<string>,
@@ -681,7 +780,7 @@ async function callModel(
   const usage = { calls: 0, inputTokens: 0, outputTokens: 0, tools };
   const record = (outcome: string): RetroRecord => ({
     model,
-    promptHash,
+    promptHash: asked.promptHash,
     calls: usage.calls,
     inputTokens: usage.inputTokens,
     outputTokens: usage.outputTokens,
@@ -705,8 +804,8 @@ async function callModel(
       {
         model,
         max_tokens: limits.outputTokens,
-        system: deps.prompt,
-        messages: [{ role: "user", content: retroMessage(json) }],
+        system: asked.prompt,
+        messages: [{ role: "user", content: retroMessage(asked.json) }],
         // No tool_choice: the model refuses a forced tool ("type tool and any are not supported for this
         // model"), so the answer tool is offered as the questions offer it, and a text reply is still checked.
         tools: [retroAnswerTool],

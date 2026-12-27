@@ -78,6 +78,10 @@ With no `--log`, `flight ask`, `flight retro` and `flight propose` read the fact
 `flight export` reads the log of orc, the factory before it, `$XDG_STATE_HOME/orc/events.db`.
 Each opens its log read-only.
 
+On the factory's log, a retro covers outcomes rather than accepted changes: the last 5 you made Complete, or, with `--since`, those made Complete since that day.
+An outcome you reopened is left out until you make it Complete again.
+A proposal from this log opens on `richardkdrew/agentic-software-factory-v3`, and one from a log of orc's on `richardkdrew/agentic-orc-factory`.
+
 ## How it was built
 
 Each change to Flight Recorder went through the factory.

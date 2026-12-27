@@ -8,6 +8,7 @@ import {
   DEFAULT_LIMITS,
   findPrivateDetail,
   MODEL,
+  ORC_REPO,
   propose,
   PROPOSE_PROMPT_URL,
   renderProposal,
@@ -19,12 +20,7 @@ import {
   type ProposeResult,
 } from "@flight/core";
 
-import {
-  FACTORY_REPO,
-  runCli,
-  type CommandResult,
-  type CommandRunner,
-} from "../src/cli.ts";
+import { runCli, type CommandResult, type CommandRunner } from "../src/cli.ts";
 import type { DataSetEvent } from "../src/seed.ts";
 import { openLog } from "../src/sqlite-log.ts";
 import { API_KEY, event, hex32, makeLog, tempDir } from "./harness.ts";
@@ -568,7 +564,7 @@ describe("flight propose", () => {
           "issue",
           "create",
           "--repo",
-          FACTORY_REPO,
+          ORC_REPO,
           "--title",
           "Tell the owner when a run stops",
           "--body-file",

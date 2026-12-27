@@ -15,31 +15,19 @@ import {
 
 import type { DataSetEvent } from "../src/seed.ts";
 import { openLog } from "../src/sqlite-log.ts";
-import { event, flight, hex32, makeLog } from "./harness.ts";
+import {
+  event,
+  factoryEvent as at,
+  flight,
+  hex32,
+  makeLog,
+} from "./harness.ts";
 import { finalReply, toolResults, toolUse } from "./replay.ts";
 
 const PROMPT = readFileSync(ASK_FACTORY_PROMPT_URL, "utf8");
 const NOTHING = finalReply({ kind: "not_enough_data", needs: "a test" });
 const SHOP = "/Users/someone/Work/alpha-shop";
 
-/** An event of alpha-shop's 001-x on 2026-12-01 at `HH:MM`, about task 7 unless `fields` say otherwise. */
-const at = (
-  id: string,
-  time: string,
-  type: string,
-  data: Record<string, unknown> = {},
-  fields: Partial<DataSetEvent> = {},
-): DataSetEvent =>
-  event(id, {
-    time: `2026-12-01T${time}:00+00:00`,
-    type: `factory.${type}`,
-    project: SHOP,
-    change: "7",
-    delivery: "001-x",
-    source: "/factory",
-    data,
-    ...fields,
-  });
 const run = (id: string, time: string, change = "7"): DataSetEvent =>
   at(
     id,

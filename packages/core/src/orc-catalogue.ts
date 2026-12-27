@@ -3,6 +3,7 @@
 
 import type { OrcCatalogue } from "./catalogue.ts";
 import { field, type LogEvent } from "./delivery-events.ts";
+import { dataFieldSql } from "./log.ts";
 
 const AGENT_FINISHED = "orc.agent.finished.v1";
 const CHECKS_RECORDED = "orc.checks.recorded.v1";
@@ -10,9 +11,10 @@ const REVIEW_RECORDED = "orc.review.recorded.v1";
 const RUN_ESCALATED = "orc.run.escalated.v1";
 const COMMAND_FINISHED = "orc.command.finished.v1";
 const OWNER_JUDGED = "orc.owner.judged.v1";
+const OWNER_DECIDED = "orc.owner.decided.v1";
 
-/** The owner's decisions; the retro finds acceptances by it. */
-export const OWNER_DECIDED = "orc.owner.decided.v1";
+/** orc's repository, where a proposal from a log of orc's is opened (ADR 0007). */
+export const ORC_REPO = "richardkdrew/agentic-orc-factory";
 
 /** The friction notes, which the retro and the export read and filter. */
 export const FRICTION_NOTED = "orc.friction.noted.v1";
@@ -33,6 +35,10 @@ const isCommand = (e: LogEvent): boolean => e.type === COMMAND_FINISHED;
 const isDecision = (e: LogEvent): boolean => e.type === OWNER_DECIDED;
 
 const isVerdict = (e: LogEvent): boolean => e.type === OWNER_JUDGED;
+
+/** The SQL condition that the event `alias` is the decision `accepted`. */
+const isAcceptedSql = (alias: string): string =>
+  `${alias}.type = '${OWNER_DECIDED}' AND ${dataFieldSql(alias, "decision")} = 'accepted'`;
 
 function checksFailed(e: LogEvent): boolean {
   if (e.type !== CHECKS_RECORDED) return false;
@@ -102,6 +108,20 @@ export const orcCatalogue: OrcCatalogue = {
       "Counts each delivery's build attempts, code review rounds, owner send-backs, escalations and waits on the owner, oldest delivery first, each with the event ids to cite, and their totals; {} covers every delivery.",
     factsNeverCut: "the totals, most_build_attempts and longest_wait",
   },
+  retro: {
+    accepted: isAcceptedSql,
+    // An accepted change stays accepted, so only a later acceptance takes the place of one.
+    settles: isAcceptedSql,
+    noteType: FRICTION_NOTED,
+    noteField: "note",
+    words: {
+      one: "change",
+      many: "changes",
+      accepted: "accepted",
+      needs: "causes need at least 2 accepted changes",
+    },
+  },
+  repository: ORC_REPO,
   isBuildAttempt: (e) =>
     e.type === AGENT_FINISHED && e.data["agent"] === "engineering",
   whatHappened,

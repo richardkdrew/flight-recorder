@@ -6,17 +6,19 @@
 import * as z from "zod";
 
 import { MODEL } from "./ask.ts";
+import { chooseCatalogue } from "./catalogue.ts";
 import { resolveLimits } from "./limits.ts";
 import { projectName, type LogReader } from "./log.ts";
 import { describeError, ModelReply, replyText } from "./model.ts";
 import { findPrivateDetail, type PrivateDetail } from "./private-detail.ts";
-import { sha256 } from "./prompt.ts";
+import { promptFor, sha256 } from "./prompt.ts";
 import type { Result } from "./result.ts";
 import { costUsd } from "./spending.ts";
 import {
-  retroWithData,
+  retroWith,
   type RetroCause,
   type RetroDeps,
+  type RetroFacts,
   type RetroOptions,
   type RetroOutcome,
   type RetroRecord,
@@ -25,18 +27,22 @@ import {
 } from "./retro.ts";
 
 export interface ProposeDeps extends RetroDeps {
-  /** The text of prompts/propose.md, which the entry point reads; `prompt` stays the retro's. */
+  /** The text of prompts/propose.md, for a log of orc's, which the entry point reads; `prompt` stays the retro's. */
   readonly proposePrompt: string;
+  /** The text of prompts/propose-factory.md, for the factory's log; a runtime that only reads orc's may leave it out. */
+  readonly factoryProposePrompt?: string | undefined;
 }
 
 /** A proposal that passed every check, as it is printed and opened. */
 export interface Proposal {
+  /** Whose log it rests on, which says whose repository it is for; absent on orc's, as on the retro's facts. */
+  readonly catalogue?: "factory" | undefined;
   readonly title: string;
   readonly problem: string;
   readonly change: string;
   /** The cited ids in the reply's order, without duplicates. */
   readonly cites: readonly string[];
-  /** Covered changes its ids belong to, counted by the code as for a cause. */
+  /** Covered deliveries its ids belong to, counted by the code as for a cause. */
   readonly changes: number;
   /** Distinct event ids it cites, counted by the code. */
   readonly events: number;
@@ -44,7 +50,7 @@ export interface Proposal {
   readonly drafted: {
     readonly model: string;
     readonly promptHash: string;
-    /** The changes the retro covered, and the first and last of their acceptance times. */
+    /** How many deliveries the retro covered, and the first and last of their acceptance times. */
     readonly changes: number;
     readonly firstAccepted: string;
     readonly lastAccepted: string;
@@ -84,6 +90,18 @@ export interface ProposeResult {
 
 // ---------------------------------------------------------------------------------------------------------
 // The checks on what the proposal says (AC20).
+
+/**
+ * The names of the deliveries a retro covers, which a proposal may not hold: a change's on orc's log, and on the
+ * factory's an outcome's, with its project and without. The full names come first, so the one found is the one written.
+ */
+const coveredNames = (facts: RetroFacts): string[] =>
+  facts.catalogue === "factory"
+    ? [
+        ...facts.changes.map((c) => c.delivery),
+        ...facts.changes.map((c) => c.outcome),
+      ]
+    : facts.changes.flatMap((c) => (c.change === null ? [] : [c.change]));
 
 /** Every project in the whole log, which the name check and the export's filter read; the model never receives it. */
 const PROJECTS_SQL =
@@ -164,7 +182,19 @@ export async function propose(
   deps: ProposeDeps,
   options: RetroOptions = {},
 ): Promise<ProposeResult> {
-  const { result, sent, firstAttempt } = await retroWithData(deps, options);
+  const catalogue = await chooseCatalogue(deps.log);
+  // Before the retro's call, so a caller that left the factory's out spends nothing.
+  const prompt = promptFor(
+    catalogue,
+    deps.proposePrompt,
+    deps.factoryProposePrompt,
+    "factoryProposePrompt",
+  );
+  const { result, sent, firstAttempt } = await retroWith(
+    catalogue,
+    deps,
+    options,
+  );
   if (
     !result.ok ||
     result.value.kind !== "retro" ||
@@ -174,12 +204,14 @@ export async function propose(
     return { retro: result, retroFirstAttempt: firstAttempt, proposal: null };
   }
   deps.onProgress?.({ kind: "retro", result });
-  const proposal = await draft(deps, result.value, result.value.causes, sent);
+  const { causes } = result.value;
+  const proposal = await draft(deps, prompt, result.value, causes, sent);
   return { retro: result, retroFirstAttempt: firstAttempt, proposal };
 }
 
 async function draft(
   deps: ProposeDeps,
+  prompt: string,
   retro: RetroOutcome,
   causes: readonly RetroCause[],
   sent: RetroSent,
@@ -205,7 +237,7 @@ async function draft(
 
   const model = deps.modelId ?? MODEL;
   const started = deps.clock();
-  const promptHash = await sha256(deps.proposePrompt);
+  const promptHash = await sha256(prompt);
   const usage = { calls: 0, inputTokens: 0, outputTokens: 0 };
   const record = (outcome: string): RetroRecord => ({
     model,
@@ -245,7 +277,7 @@ async function draft(
       {
         model,
         max_tokens: limits.outputTokens,
-        system: deps.proposePrompt,
+        system: prompt,
         messages: [
           { role: "user", content: proposalMessage(JSON.stringify(data)) },
         ],
@@ -317,7 +349,7 @@ async function draft(
   const projects = await logProjectNames(deps.log);
   const detail = findPrivateDetail(
     [reply.title, reply.problem, reply.change],
-    retro.changes.flatMap((c) => (c.change === null ? [] : [c.change])),
+    coveredNames(retro),
     projects,
   );
   if (detail) return stop({ kind: "private_detail", detail });
@@ -329,6 +361,7 @@ async function draft(
     value: {
       kind: "proposal",
       proposal: {
+        ...(retro.catalogue && { catalogue: retro.catalogue }),
         title: reply.title,
         problem: reply.problem,
         change: reply.change,

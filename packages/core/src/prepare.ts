@@ -18,9 +18,9 @@ import { orcCatalogue } from "./orc-catalogue.ts";
 import { sha256 } from "./prompt.ts";
 import type { Result } from "./result.ts";
 import {
-  retroWithData,
+  retroWith,
+  type OrcRetroFacts,
   type RetroCause,
-  type RetroFacts,
   type RetroFailure,
   type RetroItem,
   type RetroOutcome,
@@ -84,8 +84,8 @@ type Linked<T extends { readonly cites: readonly string[] }> = Omit<
   "cites"
 > & { readonly cites: readonly Citation[] };
 
-/** `retro()`'s outcome without its record, each citation linked. */
-export type PreparedRetro = RetroFacts &
+/** `retro()`'s outcome on orc's log without its record, each citation linked. */
+export type PreparedRetro = OrcRetroFacts &
   (
     | {
         readonly kind: "retro";
@@ -210,10 +210,10 @@ export async function prepareAnswers(
     outcomes.push({ question, outcome: result.value });
   }
 
-  // `retroWithData()` asks once more itself (ADR 0011), as for `flight retro` and `flight propose`, so the retro is
+  // `retroWith()` asks once more itself (ADR 0011), as for `flight retro` and `flight propose`, so the retro is
   // not wrapped in `withOneRetry()` here and is never tried more than twice (AC81); a failed first attempt's
   // record goes before the retry's.
-  const retroRun = await retroWithData({
+  const retroRun = await retroWith(orcCatalogue, {
     log: deps.log,
     model: deps.model,
     prompt: deps.retroPrompt,
@@ -301,7 +301,10 @@ function preparedRetro(
   outcome: RetroOutcome,
   link: (id: string) => Citation,
 ): PreparedRetro {
-  const facts: RetroFacts = {
+  if (outcome.catalogue === "factory") {
+    throw new Error("the prepared retro is read with orc's catalogue only");
+  }
+  const facts: OrcRetroFacts = {
     since: outcome.since,
     leftOut: outcome.leftOut,
     changes: outcome.changes,

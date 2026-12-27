@@ -3,13 +3,18 @@
 
 import type { Decider, FactoryCatalogue } from "./catalogue.ts";
 import { field, type LogEvent } from "./delivery-events.ts";
-import { PROJECT_NAME_SQL } from "./log.ts";
+import { dataFieldSql, PROJECT_NAME_SQL } from "./log.ts";
 
 const AGENT_FINISHED = "factory.agent.finished.v2";
 const CHECKS_RECORDED = "factory.checks.recorded.v2";
 const REVIEW_RECORDED = "factory.review.recorded.v2";
 const TASK_STOPPED = "factory.task.stopped.v1";
 const DECISION_MADE = "factory.decision.made.v2";
+const STATUS_CHANGED = "factory.outcome.status_changed.v1";
+const FRICTION_NOTED = "factory.friction.noted.v1";
+
+/** The factory's repository, where a proposal from its log is opened. */
+export const FACTORY_REPO = "richardkdrew/agentic-software-factory-v3";
 
 /**
  * The types the factory writes. Every other type in its log, whether it is no longer written, orc's or one this list
@@ -21,9 +26,9 @@ const WRITTEN_TYPES: readonly string[] = [
   "factory.command.finished.v1",
   DECISION_MADE,
   "factory.eval.finished.v2",
-  "factory.friction.noted.v1",
+  FRICTION_NOTED,
   "factory.outcome.created.v1",
-  "factory.outcome.status_changed.v1",
+  STATUS_CHANGED,
   REVIEW_RECORDED,
   "factory.session.started.v1",
   "factory.task.created.v1",
@@ -52,6 +57,10 @@ const isPassedReview = (e: LogEvent): boolean =>
 const isStop = (e: LogEvent): boolean => e.type === TASK_STOPPED;
 
 const isDecision = (e: LogEvent): boolean => e.type === DECISION_MADE;
+
+/** The SQL condition that the event `alias` changes an outcome's status. */
+const isStatusSql = (alias: string): string =>
+  `${alias}.type = '${STATUS_CHANGED}'`;
 
 function whatHappened(e: LogEvent): string | null {
   if (e.type === CHECKS_RECORDED && e.data["passed"] === false)
@@ -111,6 +120,21 @@ export const factoryCatalogue: FactoryCatalogue = {
     factsNeverCut:
       "the totals, most_build_attempts, longest_wait, stop_reasons and stop_kinds",
   },
+  retro: {
+    accepted: (alias) =>
+      `${isStatusSql(alias)} AND ${dataFieldSql(alias, "status")} = 'complete' AND ${dataFieldSql(alias, "by")} = 'owner'`,
+    // Any later status takes its place: an outcome reopened after the Owner made it Complete is not accepted.
+    settles: isStatusSql,
+    noteType: FRICTION_NOTED,
+    noteField: "title",
+    words: {
+      one: "outcome",
+      many: "outcomes",
+      accepted: "made Complete",
+      needs: "causes need at least 2 outcomes made Complete",
+    },
+  },
+  repository: FACTORY_REPO,
   isBuildAttempt: (e) =>
     e.type === AGENT_FINISHED && e.data["role"] === "builder",
   whatHappened,

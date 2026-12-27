@@ -151,7 +151,9 @@ The repository follows the owner's `AGENT-APPS.md` and `TYPESCRIPT.md` standards
 - **Versions are compared, not guessed.** Every event names the factory version that produced it, and that is how Flight Recorder measures whether a factory change helped.
 - **Private stays private.** The live log names folders on the owner's Mac and holds free-text notes, so the live log is never published, and only what a question needs goes to the model provider (ADR 0003).
   Tool results and a retro's data give each project as the last segment of its folder path, never the full path.
-  A retro reads each friction note through the export's filter, once, as it reads it from the log, so its paths and email addresses are replaced by markers both in what it prints and in what it sends the model, and a proposal receives the same text (ADR 0009).
+  A retro passes the log's free text through the export's filter, once, as it reads each event, so paths and email addresses are replaced by markers both in what it prints and in what it sends the model, and a proposal receives the same text.
+  On orc's log that is the friction note (ADR 0009); on the factory's it is every text value in an event's data, however deep, except the fields `factory-catalogue.ts` names as safe because the factory fixes their values or form, such as ids, hashes, a role or a verdict, so a text field the catalogue does not know yet is filtered too (ADR 0015).
+  `flight ask`'s tools return an event's data as the log holds it.
   Only the published data set reaches the site or this repository.
 - **Spending is capped in code.** Every model call has a timeout and an output cap; from the live-questions change on, the core asks the runtime's spending ledger before each call, and the site's ledger holds the daily cap.
 

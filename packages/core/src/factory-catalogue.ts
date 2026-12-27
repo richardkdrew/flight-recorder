@@ -17,26 +17,31 @@ const FRICTION_NOTED = "factory.friction.noted.v1";
 export const FACTORY_REPO = "richardkdrew/agentic-software-factory-v3";
 
 /**
- * The types the factory writes. Every other type in its log, whether it is no longer written, orc's or one this list
- * has not learnt, is left out of everything the tools return.
+ * The types the factory writes, each with its safe fields: those that hold text whose values or form the factory
+ * fixes, which are ids, hashes and fixed values. A retro filters the text of every field not named here (ADR 0015), so
+ * a field belongs here only when no one can write their own words in it; numbers and true or false hold no text and
+ * need no naming. Every other type in the log, whether it is no longer written, orc's or one this list has not learnt,
+ * is left out of everything the tools return.
  */
-const WRITTEN_TYPES: readonly string[] = [
-  AGENT_FINISHED,
-  CHECKS_RECORDED,
-  "factory.command.finished.v1",
-  DECISION_MADE,
-  "factory.eval.finished.v2",
-  FRICTION_NOTED,
-  "factory.outcome.created.v1",
-  STATUS_CHANGED,
-  REVIEW_RECORDED,
-  "factory.session.started.v1",
-  "factory.task.created.v1",
-  "factory.task.merged.v2",
-  "factory.task.pushed.v2",
-  TASK_STOPPED,
-  "factory.tests.frozen.v2",
-];
+const SAFE_FIELDS_OF: Readonly<Record<string, readonly string[]>> = {
+  [AGENT_FINISHED]: ["session", "role", "harness", "brief", "outcome"],
+  [CHECKS_RECORDED]: ["session", "commit"],
+  "factory.command.finished.v1": ["session", "outcome"],
+  [DECISION_MADE]: ["session", "commit", "decision", "by", "role"],
+  "factory.eval.finished.v2": ["session", "role", "harness"],
+  [FRICTION_NOTED]: ["session", "by"],
+  "factory.outcome.created.v1": ["session", "by"],
+  [STATUS_CHANGED]: ["session", "status", "by"],
+  [REVIEW_RECORDED]: ["session", "commit", "verdict", "harness"],
+  "factory.session.started.v1": ["session", "harness", "brief"],
+  "factory.task.created.v1": ["session", "by"],
+  "factory.task.merged.v2": ["session", "commit", "by"],
+  "factory.task.pushed.v2": ["session", "commit", "role"],
+  [TASK_STOPPED]: ["session", "commit", "reason", "kinds", "whose"],
+  "factory.tests.frozen.v2": ["session", "commit", "tree", "by"],
+};
+
+const WRITTEN_TYPES: readonly string[] = Object.keys(SAFE_FIELDS_OF);
 
 /** The written events, each `delivery` as `<project>/<outcome>`; an eval's events, and those with no project, have none. */
 const EVENTS_SQL = `(
@@ -135,6 +140,7 @@ export const factoryCatalogue: FactoryCatalogue = {
     },
   },
   repository: FACTORY_REPO,
+  safeFields: (type) => SAFE_FIELDS_OF[type] ?? [],
   isBuildAttempt: (e) =>
     e.type === AGENT_FINISHED && e.data["role"] === "builder",
   whatHappened,

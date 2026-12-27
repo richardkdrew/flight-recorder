@@ -1,6 +1,7 @@
 # 0012: The site's Worker installs the core from a tarball attached to each release, and passes in its model, its spending ledger and a retro's progress
 
-Status: draft
+Status: accepted
+Decided by: Richard Drew
 Date: 2026-12-12
 
 ## Context

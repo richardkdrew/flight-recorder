@@ -1,6 +1,7 @@
 # 0010: The site's prepared answers and retro are one JSON file that `flight prepare` writes from the published data set, and the owner checks
 
 Status: accepted
+Decided by: Richard Drew
 Date: 2026-12-06
 
 ## Context

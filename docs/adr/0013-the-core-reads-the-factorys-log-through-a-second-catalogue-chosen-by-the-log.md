@@ -1,6 +1,7 @@
 # 0013: The core reads the factory's log through a second catalogue, chosen by the log
 
-Status: proposed
+Status: accepted
+Decided by: Richard Drew
 Date: 2026-12-27
 
 ## Context
@@ -18,6 +19,8 @@ Its stops are named by `factory.task.stopped.v1`, the decisions of the Owner and
 - The core holds two catalogues, orc's and the factory's.
   Each is the one place that says, for its log, which events are build attempts, reviews, stops, decisions and acceptances, how a delivery is named, and which repository a proposal is opened on.
   `delivery-events.ts` stays the one place counts are made; it asks the catalogue in force, and nothing else in the core names an event type.
+- orc's catalogue is deprecated: it is kept only to read orc's history, such as the published data set and the logs `flight seed` writes, and gets no new features; a new count, field or tool is built for the factory's catalogue alone.
+  It is removed once the site's data set is exported from the factory's log, which is a later outcome.
 - The log chooses the catalogue: a log that holds any event whose type starts `factory.` is read with the factory's, any other log with orc's.
   The core decides once per command, with one fixed query, before any tool runs or any request is sent.
 - The factory's catalogue counts only the types `docs/events.md` lists as written.
@@ -44,6 +47,8 @@ Its stops are named by `factory.task.stopped.v1`, the decisions of the Owner and
 - A factory delivery's name is not a 32-character hex id, so the tools' delivery inputs and the citation check accept both forms.
 - The published data set, `flight export` and `flight prepare` are unchanged; they read orc's history with orc's catalogue.
 - A log with no events at all is read with orc's catalogue, which finds nothing in it, as today.
+- Until orc's catalogue is removed, a feature that only the factory's catalogue has does not reach `flight prepare`, the site or a log `flight seed` writes.
+- Removing it retires the frozen tests, the synthetic data set and the README's first steps that run on orc's events, so that later outcome replaces them with factory-shaped ones.
 
 ## What enforces it
 

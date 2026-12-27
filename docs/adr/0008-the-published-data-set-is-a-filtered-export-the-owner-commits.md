@@ -1,6 +1,7 @@
 # 0008: The published data set is a filtered export of Flight Recorder's own events, linked to its pull requests, that the owner commits
 
-Status: proposed
+Status: accepted
+Decided by: Richard Drew
 Date: 2026-12-01
 
 ## Context

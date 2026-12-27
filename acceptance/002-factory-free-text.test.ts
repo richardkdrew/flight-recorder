@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 
 import type { Event } from "./fixtures/events.ts";
 import { DECIDED, filteredData, FREE_TEXT, FREE_TEXT_PROPOSAL, FREE_TEXT_RETRO, MERGED, NOTED, NOTES, PRIVATE, PRIVATE_TEXT_EVENTS } from "./fixtures/free-text.ts";
+import { SAFE, SENT, UNKNOWN_FILTERED, UNKNOWN_TEXT, UNKNOWN_TEXT_PROPOSAL, UNKNOWN_TEXT_RETRO } from "./fixtures/unknown-text.ts";
 import { proposalEvents, retroEvents, runOn } from "./free-text-support.ts";
 import { showP, type ProposeRun } from "./propose-support.ts";
 import { lines, type Request } from "./support.ts";
@@ -60,3 +61,47 @@ test("002.9 neither what flight retro prints nor what it sends the model holds a
 test("002.9 neither what flight propose prints nor its two requests to the model hold a path or an email address from a factory log's free text", async () => {
   assertNothingPrivate(await propose());
 });
+
+// ---------------------------------------------------------------------------------------------------------
+// The catalogue names the safe fields (ids, commits, numbers and fixed values) and every other text value is filtered,
+// so a text field the catalogue does not know yet is filtered too.
+
+const COMMANDS = [
+  [
+    "flight retro sends the model",
+    async () => retroEvents((await runOn(UNKNOWN_TEXT, ["retro"], [UNKNOWN_TEXT_RETRO])).requests[0]!),
+  ],
+  [
+    "flight propose's proposal receives",
+    async () => proposalEvents((await runOn(UNKNOWN_TEXT, ["propose"], [UNKNOWN_TEXT_RETRO, UNKNOWN_TEXT_PROPOSAL])).requests[1]!),
+  ],
+] as const;
+
+const fieldsOf = (sent: ReadonlyMap<string, unknown>, e: Event): Record<string, unknown> => {
+  const data = sent.get(e.id);
+  assert.ok(data !== null && typeof data === "object", `${e.type} ${e.id} was not sent with its data`);
+  return data as Record<string, unknown>;
+};
+
+for (const [what, sentBy] of COMMANDS) {
+  test(`002.9 ${what} a text field the catalogue does not know, such as data.comment or a nested data.extra.note, with [path] and [email address] in place of its paths and addresses`, async () => {
+    const sent = await sentBy();
+    for (const e of SENT) {
+      const { comment, extra } = fieldsOf(sent, e);
+      assert.deepEqual({ comment, extra }, UNKNOWN_FILTERED, `${e.type} ${e.id}`);
+    }
+  });
+
+  test(`002.9 ${what} the safe fields of every event as logged, beside an unknown field that is filtered`, async () => {
+    const sent = await sentBy();
+    for (const [type, safe] of Object.entries(SAFE)) {
+      const events = ofType(SENT, type);
+      for (const field of safe) assert.ok(events.some((e) => field in e.data), `fixture: no ${type} holds ${field}`);
+      for (const e of events) {
+        const data = fieldsOf(sent, e);
+        for (const field of safe) assert.deepEqual(data[field], e.data[field], `${type} ${e.id}, its ${field}`);
+        assert.deepEqual(data, { ...e.data, ...UNKNOWN_FILTERED }, `${type} ${e.id}, all of its data`);
+      }
+    }
+  });
+}

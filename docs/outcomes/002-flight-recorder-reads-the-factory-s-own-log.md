@@ -25,7 +25,7 @@ Not doing: the published data set and the site, which keep showing orc's history
 
 ## Tasks
 
-- [ ] #44 With no --log, ask, retro and propose read the factory's log (criteria 002.1, 002.5, 002.8)
+- [x] #44 With no --log, ask, retro and propose read the factory's log (criteria 002.1, 002.5, 002.8)
 - [ ] #46 flight ask counts a factory log through the factory's catalogue (criteria 002.2, 002.4, 002.5, 002.6, 002.8)
 - [ ] #47 flight retro and flight propose on a factory log, after #46 (criteria 002.2, 002.3, 002.4, 002.5, 002.6, 002.7, 002.8)
 - [ ] #46 flight ask counts a factory log through the factory's catalogue (criteria 002.2, 002.4, 002.5, 002.6, 002.8)

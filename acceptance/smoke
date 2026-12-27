@@ -71,7 +71,9 @@ if [ -z "$(printf '%s' "$message" | tr -d '[:space:]')" ]; then
   fail "the CLI printed nothing"
 fi
 echo "smoke: it printed: $(printf '%s' "$message" | head -3)"
-if [ -e "$tmp/state/orc/events.db" ]; then
-  fail "the CLI created a log at its default path"
-fi
+for log in factory/events.db orc/events.db; do
+  if [ -e "$tmp/state/$log" ]; then
+    fail "the CLI created a log at a default path, $log"
+  fi
+done
 echo "smoke: passed: the CLI starts from source and answers"

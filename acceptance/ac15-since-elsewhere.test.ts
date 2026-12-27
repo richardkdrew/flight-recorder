@@ -16,7 +16,7 @@ test('AC15 flight ask "<question>" --since 2026-01-01 exits 2 with a usage error
   const home = join(dir, "home");
   const state = join(dir, "state");
   mkdirSync(home);
-  makeLog(join(state, "orc", "events.db"));
+  makeLog(join(state, "factory", "events.db"));
   const before = filesUnder(dir);
   const run = await flight(["ask", "What happened last week?", "--since", "2026-01-01"], {
     env: envFor(home, state),

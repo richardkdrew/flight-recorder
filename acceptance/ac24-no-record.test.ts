@@ -47,19 +47,19 @@ test("AC24 flight propose --log leaves the log's bytes identical and creates no 
   }
 });
 
-test("AC24 flight propose on the default log leaves it identical and creates no file in $HOME or $XDG_STATE_HOME", async () => {
+test("AC24 (002.1) flight propose on the default log leaves it identical and creates no file in $HOME or $XDG_STATE_HOME", async () => {
   const dir = tempDir();
   const home = join(dir, "home");
   const state = join(dir, "state");
   mkdirSync(home);
-  const log = makeLog(join(state, "orc", "events.db"), PROPOSE_EVENTS);
+  const log = makeLog(join(state, "factory", "events.db"), PROPOSE_EVENTS);
   const hash = sha256(log);
   const before = snapshot([home, state]);
   const run = await propose([], { env: envFor(home, state), replies: REPLIES, answer: "y" });
   assertRanThrough(run);
   assert.equal(sha256(log), hash, "the log's bytes changed");
   // The log's folder is inside $XDG_STATE_HOME, so its -wal and -shm are the only new files allowed there.
-  const allowed = new Set([join("orc", "events.db-wal"), join("orc", "events.db-shm")]);
+  const allowed = new Set([join("factory", "events.db-wal"), join("factory", "events.db-shm")]);
   const added = filesUnder(state).filter((f) => !before.get(state)!.includes(f) && !allowed.has(f));
   assert.deepEqual(added, [], `flight propose created ${added.join(", ")} in $XDG_STATE_HOME\n${showP(run)}`);
   const addedHome = filesUnder(home).filter((f) => !before.get(home)!.includes(f));

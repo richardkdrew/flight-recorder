@@ -37,10 +37,10 @@ test("AC2 flight ask leaves the log's bytes identical after a question that runs
   assert.equal(sha256(log), before, "the log's bytes changed");
 });
 
-test("AC2 flight ask reads $XDG_STATE_HOME/orc/events.db by default and leaves it unchanged", async () => {
+test("AC2 (002.1) flight ask reads $XDG_STATE_HOME/factory/events.db by default and leaves it unchanged", async () => {
   const dir = tempDir();
   const state = join(dir, "state");
-  const log = makeLog(join(state, "orc", "events.db"));
+  const log = makeLog(join(state, "factory", "events.db"));
   const before = sha256(log);
   const text = "AC2-XDG: one friction note so far.";
   const run = await flight(["ask", QUESTION], {
@@ -52,10 +52,10 @@ test("AC2 flight ask reads $XDG_STATE_HOME/orc/events.db by default and leaves i
   assert.equal(sha256(log), before, "the log's bytes changed");
 });
 
-test("AC2 flight ask reads ~/.local/state/orc/events.db by default when XDG_STATE_HOME is unset", async () => {
+test("AC2 (002.1) flight ask reads ~/.local/state/factory/events.db by default when XDG_STATE_HOME is unset", async () => {
   const dir = tempDir();
   const home = join(dir, "home");
-  const log = makeLog(join(home, ".local", "state", "orc", "events.db"));
+  const log = makeLog(join(home, ".local", "state", "factory", "events.db"));
   const before = sha256(log);
   const text = "AC2-HOME: one friction note so far.";
   const saved = { HOME: process.env.HOME, XDG_STATE_HOME: process.env.XDG_STATE_HOME };
@@ -86,20 +86,20 @@ test("AC2 flight ask --log naming no file exits 1 with 'no event log at <path>' 
   assert.equal(existsSync(missing), false, `a file was created at ${missing}`);
 });
 
-test("AC2 flight ask with no file at $XDG_STATE_HOME/orc/events.db exits 1 with 'no event log at <path>' and creates no file there", async () => {
+test("AC2 (002.1) flight ask with no file at $XDG_STATE_HOME/factory/events.db exits 1 with 'no event log at <path>' and creates no file there", async () => {
   const dir = tempDir();
   const state = join(dir, "state");
-  const missing = join(state, "orc", "events.db");
+  const missing = join(state, "factory", "events.db");
   const run = await flight(["ask", QUESTION], { env: envFor(join(dir, "home"), state) });
   assert.equal(run.code, 1, show(run));
   assert.ok(run.stderr.includes(`no event log at ${missing}`), `stderr should say "no event log at ${missing}"\n${show(run)}`);
   assert.equal(existsSync(missing), false, `a file was created at ${missing}`);
 });
 
-test("AC2 flight ask with XDG_STATE_HOME unset and no file at ~/.local/state/orc/events.db exits 1 with 'no event log at <path>'", async () => {
+test("AC2 (002.1) flight ask with XDG_STATE_HOME unset and no file at ~/.local/state/factory/events.db exits 1 with 'no event log at <path>'", async () => {
   const dir = tempDir();
   const home = join(dir, "home");
-  const missing = join(home, ".local", "state", "orc", "events.db");
+  const missing = join(home, ".local", "state", "factory", "events.db");
   const saved = { HOME: process.env.HOME, XDG_STATE_HOME: process.env.XDG_STATE_HOME };
   process.env.HOME = home;
   delete process.env.XDG_STATE_HOME;

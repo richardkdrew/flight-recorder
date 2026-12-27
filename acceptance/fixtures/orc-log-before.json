@@ -1,0 +1,1575 @@
+{
+ "ask": {
+  "code": 0,
+  "stdout": "tide-alerts waited longest, on its rules stop.\ncited: da640d83103eb43bedc8dd972aa6cdca, 3db783e8a6f63e9271adb1a7a539c903\n",
+  "issues": [],
+  "facts": [
+   "{\"deliveries\":[{\"id\":\"2282ede0698af1191985f36a7c1a30e6\",\"project\":\"tide-tables\",\"change\":\"station-search\",\"first_time\":\"2026-10-05T09:00:00+00:00\",\"last_time\":\"2026-10-20T16:10:00+00:00\",\"versions\":[\"orc@4b0ccf6e8ffe3941fabb996ae86676601c09655b\"],\"events\":{\"orc.agent.finished.v1\":4,\"orc.checks.recorded.v1\":2,\"orc.command.finished.v1\":2,\"orc.deploy.finished.v1\":1,\"orc.owner.decided.v1\":2,\"orc.owner.judged.v1\":1,\"orc.problem.reported.v1\":1,\"orc.review.recorded.v1\":3}},{\"id\":\"5ff2dfdf472c5fe3f04457bac6512803\",\"project\":\"paper-lantern\",\"change\":\"import-bookmarks\",\"first_time\":\"2026-10-12T10:00:00+00:00\",\"last_time\":\"2026-10-13T15:00:00+00:00\",\"versions\":[\"orc@4b0ccf6e8ffe3941fabb996ae86676601c09655b\"],\"events\":{\"orc.agent.finished.v1\":6,\"orc.checks.recorded.v1\":4,\"orc.command.finished.v1\":3,\"orc.owner.decided.v1\":3,\"orc.owner.judged.v1\":1,\"orc.review.recorded.v1\":2,\"orc.run.escalated.v1\":1}},{\"id\":\"2e0908f09c6155ac18e4b24f423ef9ae\",\"project\":\"tide-tables\",\"change\":\"offline-cache\",\"first_time\":\"2026-10-19T09:30:00+00:00\",\"last_time\":\"2026-10-20T09:00:00+00:00\",\"versions\":[\"orc@4b0ccf6e8ffe3941fabb996ae86676601c09655b\"],\"events\":{\"orc.agent.finished.v1\":3,\"orc.checks.recorded.v1\":1,\"orc.command.finished.v1\":1,\"orc.deploy.finished.v1\":1,\"orc.owner.decided.v1\":1,\"orc.owner.judged.v1\":1,\"orc.review.recorded.v1\":3}},{\"id\":\"d5eab718b6ea8515fbe38d5ed3b4aa92\",\"project\":\"paper-lantern\",\"change\":\"reading-stats\",\"first_time\":\"2026-11-03T09:00:00+00:00\",\"last_time\":\"2026-11-04T09:00:00+00:00\",\"versions\":[\"orc@b60dcff80f5b448d3f10bae608e063c900193148\"],\"events\":{\"orc.agent.finished.v1\":3,\"orc.checks.recorded.v1\":1,\"orc.command.finished.v1\":2,\"orc.deploy.finished.v1\":2,\"orc.owner.decided.v1\":2,\"orc.review.recorded.v1\":2}},{\"id\":\"32f85de98f85494e3c26466b645648de\",\"project\":\"tide-tables\",\"change\":\"tide-alerts\",\"first_time\":\"2026-11-10T14:00:00+00:00\",\"last_time\":\"2026-11-11T12:15:00+00:00\",\"versions\":[\"orc@b60dcff80f5b448d3f10bae608e063c900193148\"],\"events\":{\"orc.agent.finished.v1\":2,\"orc.checks.recorded.v1\":2,\"orc.command.finished.v1\":2,\"orc.deploy.finished.v1\":1,\"orc.owner.decided.v1\":2,\"orc.review.recorded.v1\":2,\"orc.run.escalated.v1\":1}},{\"id\":\"9b85a104288f226a7f47f6d39ce8f858\",\"project\":\"paper-lantern\",\"change\":\"dark-mode\",\"first_time\":\"2026-11-17T09:30:00+00:00\",\"last_time\":\"2026-11-17T11:10:00+00:00\",\"versions\":[\"orc@b60dcff80f5b448d3f10bae608e063c900193148\"],\"events\":{\"orc.agent.finished.v1\":1,\"orc.checks.recorded.v1\":1,\"orc.command.finished.v1\":1,\"orc.deploy.finished.v1\":1,\"orc.owner.decided.v1\":1,\"orc.review.recorded.v1\":1}}],\"truncated\":false}",
+   "{\"totals\":{\"deliveries\":6,\"build_attempts\":13,\"code_reviews_sent_back\":4,\"code_reviews_passed\":6,\"owner_sent_back\":1,\"escalations\":2},\"most_build_attempts\":{\"count\":4,\"deliveries\":[\"5ff2dfdf472c5fe3f04457bac6512803\"]},\"longest_wait\":{\"delivery\":\"2e0908f09c6155ac18e4b24f423ef9ae\",\"change\":\"offline-cache\",\"minutes\":1262,\"waited\":\"21 h 2 min\",\"step\":\"build\",\"stop_id\":\"67f84cda20a9c194fcd33af138e7053a\",\"answer\":\"problems\",\"answer_id\":\"c44b0f52cbdc32a55a99a3aa293a430a\"},\"escalation_kinds\":[{\"kind\":\"build attempts\",\"escalations\":1,\"ids\":[\"582385520e13737999a419424a62e514\"]},{\"kind\":\"rules\",\"escalations\":1,\"ids\":[\"da640d83103eb43bedc8dd972aa6cdca\"]}],\"escalation_answers\":{\"answered\":2,\"unanswered\":0,\"answers\":[{\"answer\":\"allowed\",\"escalations\":1},{\"answer\":\"sent back\",\"escalations\":1}]},\"deliveries\":[{\"delivery\":\"2282ede0698af1191985f36a7c1a30e6\",\"change\":\"station-search\",\"project\":\"tide-tables\",\"build_attempts\":{\"count\":2,\"runs\":[{\"id\":\"db537db4aa75193dd5dbb0b9c11cca36\",\"outcome\":\"succeeded\",\"events\":[{\"id\":\"7d4a203d2c1882ed8a3fd5bcc50bfc5a\",\"what\":\"code review sent back\"}]},{\"id\":\"d093b33c7b0c20aeda87e5c65403528e\",\"outcome\":\"succeeded\",\"events\":[{\"id\":\"032e26b4534e6de28936b15581642145\",\"what\":\"code review passed\"},{\"id\":\"4c1d7e0a9b3f62d58e17a0c4b9f2d613\",\"what\":\"owner: merged\"}]}]},\"code_reviews\":{\"sent_back\":1,\"passed\":1,\"sent_back_ids\":[\"7d4a203d2c1882ed8a3fd5bcc50bfc5a\"],\"passed_ids\":[\"032e26b4534e6de28936b15581642145\"]},\"owner_sent_back\":{\"count\":0,\"ids\":[]},\"escalations\":[],\"waits\":[{\"minutes\":1107,\"waited\":\"18 h 27 min\",\"step\":\"build\",\"stop_id\":\"ca0b5e16ce1b11fbb6104ab24bc82373\",\"answer\":\"works\",\"answer_id\":\"beae77c81ecf393dda1d09fc07aa8062\"},{\"minutes\":147,\"waited\":\"2 h 27 min\",\"step\":\"design\",\"stop_id\":\"942d9c8609e389d2b8252efb9be6638c\",\"answer\":\"approved\",\"answer_id\":\"6adb64def9245af70689450375c0d150\"}]},{\"delivery\":\"5ff2dfdf472c5fe3f04457bac6512803\",\"change\":\"import-bookmarks\",\"project\":\"paper-lantern\",\"build_attempts\":{\"count\":4,\"runs\":[{\"id\":\"fb1f50fc5ac8be9ef1a2e23c02960681\",\"outcome\":\"succeeded\",\"events\":[{\"id\":\"fb35f5a456df797fc132d465261ec922\",\"what\":\"checks failed\"}]},{\"id\":\"053989b2b271c3bd8b1a23a5a6b0ab91\",\"outcome\":\"succeeded\",\"events\":[{\"id\":\"8fc7583b8dfd3ca707a81cb83841cf56\",\"what\":\"checks failed\"}]},{\"id\":\"c5ec36311992994c0bb2ced64c19bcc5\",\"outcome\":\"succeeded\",\"events\":[{\"id\":\"c79c0a317829a7baac726f1100037068\",\"what\":\"checks failed\"},{\"id\":\"582385520e13737999a419424a62e514\",\"what\":\"escalated: build attempts\"},{\"id\":\"62a2595156915075620579b1d48fb6f3\",\"what\":\"stopped: build\"},{\"id\":\"a3bc50060e99d4aed692a8c8a07c2a3f\",\"what\":\"owner: sent back\"}]},{\"id\":\"c7f74df129453e1f21f88d111f75d791\",\"outcome\":\"succeeded\",\"events\":[{\"id\":\"328478b0e815e9c3482b220279f6c357\",\"what\":\"code review passed\"},{\"id\":\"a7e2c94f0d158b36e9c4f1a2d07b5e88\",\"what\":\"owner: merged\"}]}]},\"code_reviews\":{\"sent_back\":0,\"passed\":1,\"sent_back_ids\":[],\"passed_ids\":[\"328478b0e815e9c3482b220279f6c357\"]},\"owner_sent_back\":{\"count\":1,\"ids\":[\"a3bc50060e99d4aed692a8c8a07c2a3f\"]},\"escalations\":[{\"id\":\"582385520e13737999a419424a62e514\",\"kind\":\"build attempts\",\"count\":3,\"answer\":\"sent back\",\"answer_id\":\"a3bc50060e99d4aed692a8c8a07c2a3f\"}],\"waits\":[{\"minutes\":1210,\"waited\":\"20 h 10 min\",\"step\":\"build attempts\",\"stop_id\":\"582385520e13737999a419424a62e514\",\"answer\":\"sent back\",\"answer_id\":\"a3bc50060e99d4aed692a8c8a07c2a3f\"},{\"minutes\":287,\"waited\":\"4 h 47 min\",\"step\":\"build\",\"stop_id\":\"30de1fd1a5ec6955112a81e109618203\",\"answer\":\"works\",\"answer_id\":\"362142ce6075a8401ccfe63875501a2e\"},{\"minutes\":24,\"waited\":\"24 min\",\"step\":\"design\",\"stop_id\":\"04177fc0a6d6719a1e6b4c0bd4a23240\",\"answer\":\"approved\",\"answer_id\":\"40bb63b4de0a1ed0e3a1283c7d0f2da4\"}]},{\"delivery\":\"2e0908f09c6155ac18e4b24f423ef9ae\",\"change\":\"offline-cache\",\"project\":\"tide-tables\",\"build_attempts\":{\"count\":3,\"runs\":[{\"id\":\"27bfce2809c0167b24b7c22b634989c0\",\"outcome\":\"succeeded\",\"events\":[{\"id\":\"cb5d0b7db1eb307b0b5545df1e74cab2\",\"what\":\"code review sent back\"}]},{\"id\":\"0ce95cdf86edb83def3812c6e4c45325\",\"outcome\":\"succeeded\",\"events\":[{\"id\":\"5fbbf079ed3fb90bdd0cbe128fce3cc2\",\"what\":\"code review sent back\"}]},{\"id\":\"1d3f8db47ebfd11c91ad917bc359b194\",\"outcome\":\"succeeded\",\"events\":[{\"id\":\"3c9ec89d477799e62169fb5098e6b36c\",\"what\":\"code review passed\"},{\"id\":\"e90b3d6c27f4a185c3d9e60f1b4a7c52\",\"what\":\"owner: merged\"}]}]},\"code_reviews\":{\"sent_back\":2,\"passed\":1,\"sent_back_ids\":[\"cb5d0b7db1eb307b0b5545df1e74cab2\",\"5fbbf079ed3fb90bdd0cbe128fce3cc2\"],\"passed_ids\":[\"3c9ec89d477799e62169fb5098e6b36c\"]},\"owner_sent_back\":{\"count\":0,\"ids\":[]},\"escalations\":[],\"waits\":[{\"minutes\":1262,\"waited\":\"21 h 2 min\",\"step\":\"build\",\"stop_id\":\"67f84cda20a9c194fcd33af138e7053a\",\"answer\":\"problems\",\"answer_id\":\"c44b0f52cbdc32a55a99a3aa293a430a\"}]},{\"delivery\":\"d5eab718b6ea8515fbe38d5ed3b4aa92\",\"change\":\"reading-stats\",\"project\":\"paper-lantern\",\"build_attempts\":{\"count\":1,\"runs\":[{\"id\":\"55dcad24d6b6694e8f81e98da4d7aedc\",\"outcome\":\"succeeded\",\"events\":[{\"id\":\"1914c8252bca0e49de7721ca1cc4ab66\",\"what\":\"code review passed\"},{\"id\":\"7176e8b04f2fbf046a94c29f897ecad3\",\"what\":\"owner: accepted\"}]}]},\"code_reviews\":{\"sent_back\":0,\"passed\":1,\"sent_back_ids\":[],\"passed_ids\":[\"1914c8252bca0e49de7721ca1cc4ab66\"]},\"owner_sent_back\":{\"count\":0,\"ids\":[]},\"escalations\":[],\"waits\":[{\"minutes\":165,\"waited\":\"2 h 45 min\",\"step\":\"build\",\"stop_id\":\"041b7008eee72649552df3446c2311ce\",\"answer\":\"accepted\",\"answer_id\":\"7176e8b04f2fbf046a94c29f897ecad3\"},{\"minutes\":15,\"waited\":\"15 min\",\"step\":\"design\",\"stop_id\":\"a78cd6a7b684d916fb3b20ef122cf86f\",\"answer\":\"approved\",\"answer_id\":\"0c4c7cbe551824c4bda5e13fa230ad4f\"}]},{\"delivery\":\"32f85de98f85494e3c26466b645648de\",\"change\":\"tide-alerts\",\"project\":\"tide-tables\",\"build_attempts\":{\"count\":2,\"runs\":[{\"id\":\"7e7bfc683ec92b75561b60a67f4b3486\",\"outcome\":\"succeeded\",\"events\":[{\"id\":\"da640d83103eb43bedc8dd972aa6cdca\",\"what\":\"escalated: rules\"},{\"id\":\"3398a0b2d2163c9900815d8371cf202a\",\"what\":\"stopped: build\"},{\"id\":\"3db783e8a6f63e9271adb1a7a539c903\",\"what\":\"owner: allowed\"},{\"id\":\"a11489a37d60fc7b4a75638bed7c40fc\",\"what\":\"code review sent back\"}]},{\"id\":\"bf6cf1f3c2d33cdc68a90bf88b2702ee\",\"outcome\":\"succeeded\",\"events\":[{\"id\":\"9b85229a5fce0172d317e9d641b94b7f\",\"what\":\"code review passed\"},{\"id\":\"b6de99627d585c189a81e1e4fb99fef8\",\"what\":\"owner: accepted\"}]}]},\"code_reviews\":{\"sent_back\":1,\"passed\":1,\"sent_back_ids\":[\"a11489a37d60fc7b4a75638bed7c40fc\"],\"passed_ids\":[\"9b85229a5fce0172d317e9d641b94b7f\"]},\"owner_sent_back\":{\"count\":0,\"ids\":[]},\"escalations\":[{\"id\":\"da640d83103eb43bedc8dd972aa6cdca\",\"kind\":\"rules\",\"count\":1,\"answer\":\"allowed\",\"answer_id\":\"3db783e8a6f63e9271adb1a7a539c903\"}],\"waits\":[{\"minutes\":1119,\"waited\":\"18 h 39 min\",\"step\":\"rules\",\"stop_id\":\"da640d83103eb43bedc8dd972aa6cdca\",\"answer\":\"allowed\",\"answer_id\":\"3db783e8a6f63e9271adb1a7a539c903\"},{\"minutes\":133,\"waited\":\"2 h 13 min\",\"step\":\"build\",\"stop_id\":\"d30d2cf2a07ddcf9f0905577e42e5810\",\"answer\":\"accepted\",\"answer_id\":\"b6de99627d585c189a81e1e4fb99fef8\"}]},{\"delivery\":\"9b85a104288f226a7f47f6d39ce8f858\",\"change\":\"dark-mode\",\"project\":\"paper-lantern\",\"build_attempts\":{\"count\":1,\"runs\":[{\"id\":\"c281400a9a616a63f7127e918e1cd5cd\",\"outcome\":\"succeeded\",\"events\":[{\"id\":\"ca713d7399eb4a81576fb0013e7ca891\",\"what\":\"code review passed\"},{\"id\":\"ca8f0134badedce13d5029c246066cdd\",\"what\":\"owner: accepted\"}]}]},\"code_reviews\":{\"sent_back\":0,\"passed\":1,\"sent_back_ids\":[],\"passed_ids\":[\"ca713d7399eb4a81576fb0013e7ca891\"]},\"owner_sent_back\":{\"count\":0,\"ids\":[]},\"escalations\":[],\"waits\":[{\"minutes\":78,\"waited\":\"1 h 18 min\",\"step\":\"build\",\"stop_id\":\"ffa01b2a48765be19e93c2480cb33428\",\"answer\":\"accepted\",\"answer_id\":\"ca8f0134badedce13d5029c246066cdd\"}]}],\"left_out\":0,\"truncated\":false}",
+   "{\"delivery\":\"32f85de98f85494e3c26466b645648de\",\"events\":[{\"id\":\"7e7bfc683ec92b75561b60a67f4b3486\",\"time\":\"2026-11-10T14:00:00+00:00\",\"type\":\"orc.agent.finished.v1\",\"project\":\"tide-tables\",\"change\":\"tide-alerts\",\"delivery\":\"32f85de98f85494e3c26466b645648de\",\"source\":\"orc@b60dcff80f5b448d3f10bae608e063c900193148\",\"data\":{\"agent\":\"engineering\",\"brief\":\"2222db6f15e87633\",\"cached_tokens\":85000,\"cost_usd\":1.9,\"effort\":\"high\",\"harness\":\"claude\",\"input_tokens\":129000,\"model\":\"claude-opus-5-5\",\"models\":[\"claude-opus-5-5\"],\"outcome\":\"succeeded\",\"output_tokens\":17500,\"seconds\":2050}},{\"id\":\"da640d83103eb43bedc8dd972aa6cdca\",\"time\":\"2026-11-10T14:01:00+00:00\",\"type\":\"orc.run.escalated.v1\",\"project\":\"tide-tables\",\"change\":\"tide-alerts\",\"delivery\":\"32f85de98f85494e3c26466b645648de\",\"source\":\"orc@b60dcff80f5b448d3f10bae608e063c900193148\",\"data\":{\"commit\":\"dda1d897851311d65312636bc7b4747a900c071e\",\"count\":1,\"kind\":\"rules\"}},{\"id\":\"3398a0b2d2163c9900815d8371cf202a\",\"time\":\"2026-11-10T14:02:00+00:00\",\"type\":\"orc.command.finished.v1\",\"project\":\"tide-tables\",\"change\":\"tide-alerts\",\"delivery\":\"32f85de98f85494e3c26466b645648de\",\"source\":\"orc@b60dcff80f5b448d3f10bae608e063c900193148\",\"data\":{\"command\":\"build\",\"outcome\":\"stopped\",\"seconds\":2160}},{\"id\":\"3db783e8a6f63e9271adb1a7a539c903\",\"time\":\"2026-11-11T08:40:00+00:00\",\"type\":\"orc.owner.decided.v1\",\"project\":\"tide-tables\",\"change\":\"tide-alerts\",\"delivery\":\"32f85de98f85494e3c26466b645648de\",\"source\":\"orc@b60dcff80f5b448d3f10bae608e063c900193148\",\"data\":{\"commit\":\"dda1d897851311d65312636bc7b4747a900c071e\",\"decision\":\"allowed\",\"despite_review\":false,\"questions\":0,\"reviewed_commit\":\"dda1d897851311d65312636bc7b4747a900c071e\",\"version\":\"2\"}},{\"id\":\"839c1e619ff509e0c2423fc5ed1b0f7d\",\"time\":\"2026-11-11T08:46:00+00:00\",\"type\":\"orc.checks.recorded.v1\",\"project\":\"tide-tables\",\"change\":\"tide-alerts\",\"delivery\":\"32f85de98f85494e3c26466b645648de\",\"source\":\"orc@b60dcff80f5b448d3f10bae608e063c900193148\",\"data\":{\"commit\":\"dda1d897851311d65312636bc7b4747a900c071e\",\"failed\":0,\"passed\":61,\"where\":\"CI\"}},{\"id\":\"a11489a37d60fc7b4a75638bed7c40fc\",\"time\":\"2026-11-11T09:05:00+00:00\",\"type\":\"orc.review.recorded.v1\",\"project\":\"tide-tables\",\"change\":\"tide-alerts\",\"delivery\":\"32f85de98f85494e3c26466b645648de\",\"source\":\"orc@b60dcff80f5b448d3f10bae608e063c900193148\",\"data\":{\"blocking\":1,\"commit\":\"dda1d897851311d65312636bc7b4747a900c071e\",\"kind\":\"code\",\"observation\":0,\"should_fix\":0,\"verdict\":\"changes_requested\"}},{\"id\":\"bf6cf1f3c2d33cdc68a90bf88b2702ee\",\"time\":\"2026-11-11T09:38:00+00:00\",\"type\":\"orc.agent.finished.v1\",\"project\":\"tide-tables\",\"change\":\"tide-alerts\",\"delivery\":\"32f85de98f85494e3c26466b645648de\",\"source\":\"orc@b60dcff80f5b448d3f10bae608e063c900193148\",\"data\":{\"agent\":\"engineering\",\"brief\":\"2222db6f15e87633\",\"cached_tokens\":90000,\"cost_usd\":1.41,\"effort\":\"high\",\"harness\":\"claude\",\"input_tokens\":118000,\"model\":\"claude-opus-5-5\",\"models\":[\"claude-opus-5-5\"],\"outcome\":\"succeeded\",\"output_tokens\":11000,\"seconds\":1700}},{\"id\":\"df9435f12deb585e175b64f4979e58aa\",\"time\":\"2026-11-11T09:44:00+00:00\",\"type\":\"orc.checks.recorded.v1\",\"project\":\"tide-tables\",\"change\":\"tide-alerts\",\"delivery\":\"32f85de98f85494e3c26466b645648de\",\"source\":\"orc@b60dcff80f5b448d3f10bae608e063c900193148\",\"data\":{\"commit\":\"61d5a68c8ea97aed8894560c3d771f71f2f5e6e7\",\"failed\":0,\"passed\":62,\"where\":\"CI\"}},{\"id\":\"9b85229a5fce0172d317e9d641b94b7f\",\"time\":\"2026-11-11T10:01:00+00:00\",\"type\":\"orc.review.recorded.v1\",\"project\":\"tide-tables\",\"change\":\"tide-alerts\",\"delivery\":\"32f85de98f85494e3c26466b645648de\",\"source\":\"orc@b60dcff80f5b448d3f10bae608e063c900193148\",\"data\":{\"blocking\":0,\"commit\":\"61d5a68c8ea97aed8894560c3d771f71f2f5e6e7\",\"kind\":\"code\",\"observation\":1,\"should_fix\":0,\"verdict\":\"pass\"}},{\"id\":\"d30d2cf2a07ddcf9f0905577e42e5810\",\"time\":\"2026-11-11T10:02:00+00:00\",\"type\":\"orc.command.finished.v1\",\"project\":\"tide-tables\",\"change\":\"tide-alerts\",\"delivery\":\"32f85de98f85494e3c26466b645648de\",\"source\":\"orc@b60dcff80f5b448d3f10bae608e063c900193148\",\"data\":{\"command\":\"build\",\"outcome\":\"succeeded\",\"seconds\":4900}},{\"id\":\"827d57cfa298408af2f2b0d66714309f\",\"time\":\"2026-11-11T10:09:00+00:00\",\"type\":\"orc.deploy.finished.v1\",\"project\":\"tide-tables\",\"change\":\"tide-alerts\",\"delivery\":\"32f85de98f85494e3c26466b645648de\",\"source\":\"orc@b60dcff80f5b448d3f10bae608e063c900193148\",\"data\":{\"commit\":\"61d5a68c8ea97aed8894560c3d771f71f2f5e6e7\",\"environment\":\"preview\",\"outcome\":\"succeeded\",\"seconds\":58}},{\"id\":\"b6de99627d585c189a81e1e4fb99fef8\",\"time\":\"2026-11-11T12:15:00+00:00\",\"type\":\"orc.owner.decided.v1\",\"project\":\"tide-tables\",\"change\":\"tide-alerts\",\"delivery\":\"32f85de98f85494e3c26466b645648de\",\"source\":\"orc@b60dcff80f5b448d3f10bae608e063c900193148\",\"data\":{\"commit\":\"61d5a68c8ea97aed8894560c3d771f71f2f5e6e7\",\"decision\":\"accepted\",\"despite_review\":false,\"questions\":0,\"reviewed_commit\":\"61d5a68c8ea97aed8894560c3d771f71f2f5e6e7\",\"version\":\"2\"}}],\"truncated\":false}",
+   "{\"events\":[{\"id\":\"582385520e13737999a419424a62e514\",\"time\":\"2026-10-12T13:05:00+00:00\",\"type\":\"orc.run.escalated.v1\",\"project\":\"paper-lantern\",\"change\":\"import-bookmarks\",\"delivery\":\"5ff2dfdf472c5fe3f04457bac6512803\",\"source\":\"orc@4b0ccf6e8ffe3941fabb996ae86676601c09655b\",\"data\":{\"commit\":\"fd96a8842a97d1b48a5f6513bedb1c2ac0ef749b\",\"count\":3,\"kind\":\"build attempts\"}},{\"id\":\"da640d83103eb43bedc8dd972aa6cdca\",\"time\":\"2026-11-10T14:01:00+00:00\",\"type\":\"orc.run.escalated.v1\",\"project\":\"tide-tables\",\"change\":\"tide-alerts\",\"delivery\":\"32f85de98f85494e3c26466b645648de\",\"source\":\"orc@b60dcff80f5b448d3f10bae608e063c900193148\",\"data\":{\"commit\":\"dda1d897851311d65312636bc7b4747a900c071e\",\"count\":1,\"kind\":\"rules\"}}],\"truncated\":false}"
+  ]
+ },
+ "retro": {
+  "code": 0,
+  "stdout": "# Retro: 3 changes accepted 2026-11-03 to 2026-11-17\n\n## reading-stats (paper-lantern)\n\nDelivery `d5eab718b6ea8515fbe38d5ed3b4aa92`, accepted 2026-11-03 (`7176e8b04f2fbf046a94c29f897ecad3`).\n\nbuild attempts: 1, spec review rounds: 1, code review rounds: 1, rule stops: 0, timeouts: 0\n\n| Stop | Event | Your answer | Event | Waited |\n|---|---|---|---|---|\n| design ended: succeeded | `a78cd6a7b684d916fb3b20ef122cf86f` | approved | `0c4c7cbe551824c4bda5e13fa230ad4f` | 15 min |\n| build ended: succeeded | `041b7008eee72649552df3446c2311ce` | accepted | `7176e8b04f2fbf046a94c29f897ecad3` | 2 h 45 min |\n\nFriction notes: none.\n\n## tide-alerts (tide-tables)\n\nDelivery `32f85de98f85494e3c26466b645648de`, accepted 2026-11-11 (`b6de99627d585c189a81e1e4fb99fef8`).\n\nbuild attempts: 2, spec review rounds: 0, code review rounds: 2, rule stops: 1, timeouts: 0\n\n| Stop | Event | Your answer | Event | Waited |\n|---|---|---|---|---|\n| escalated: rules (1) | `da640d83103eb43bedc8dd972aa6cdca` | allowed | `3db783e8a6f63e9271adb1a7a539c903` | 18 h 39 min |\n| build ended: succeeded | `d30d2cf2a07ddcf9f0905577e42e5810` | accepted | `b6de99627d585c189a81e1e4fb99fef8` | 2 h 13 min |\n\nFriction notes:\n\n- the dependency escalation waited overnight because I did not see it until the morning (`2b00fbfddd465d1e8b9d3f19445dc37e`)\n\n## dark-mode (paper-lantern)\n\nDelivery `9b85a104288f226a7f47f6d39ce8f858`, accepted 2026-11-17 (`ca8f0134badedce13d5029c246066cdd`).\n\nbuild attempts: 1, spec review rounds: 0, code review rounds: 1, rule stops: 0, timeouts: 0\n\n| Stop | Event | Your answer | Event | Waited |\n|---|---|---|---|---|\n| build ended: succeeded | `ffa01b2a48765be19e93c2480cb33428` | accepted | `ca8f0134badedce13d5029c246066cdd` | 1 h 18 min |\n\nFriction notes: none.\n\n## Other friction notes\n\n- the spec review's comments arrived after I had already approved the spec (`6e92651aa7daee50ce0f553c5c3b4976`)\n\n## Causes that repeat\n\n1. Changes waited hours on the owner, some of them overnight. (3 changes, 4 events): `da640d83103eb43bedc8dd972aa6cdca`, `3db783e8a6f63e9271adb1a7a539c903`, `7176e8b04f2fbf046a94c29f897ecad3`, `ca8f0134badedce13d5029c246066cdd`\n\n## What went well\n\n- dark-mode passed its code review the first time. `ca713d7399eb4a81576fb0013e7ca891`\n",
+  "issues": [],
+  "facts": {
+   "changes": [
+    {
+     "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+     "change": "reading-stats",
+     "project": "paper-lantern",
+     "accepted": "2026-11-03T13:30:00+00:00",
+     "events": [
+      {
+       "id": "1f5985c73b0e5fd3a63c78caf63c8f86",
+       "time": "2026-11-03T09:00:00+00:00",
+       "type": "orc.agent.finished.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "agent": "design",
+        "brief": "9a8c4da6d7f6aa97",
+        "cached_tokens": 15000,
+        "cost_usd": 0.44,
+        "effort": "high",
+        "harness": "claude",
+        "input_tokens": 39000,
+        "model": "claude-opus-5-5",
+        "models": [
+         "claude-opus-5-5"
+        ],
+        "outcome": "succeeded",
+        "output_tokens": 4800,
+        "seconds": 480
+       }
+      },
+      {
+       "id": "9360fb45910004d3dad9022bcf491208",
+       "time": "2026-11-03T09:09:00+00:00",
+       "type": "orc.review.recorded.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "blocking": 0,
+        "commit": "1612e28c9e2cc947feb60909d325cd53e7520a76",
+        "kind": "spec",
+        "observation": 2,
+        "should_fix": 1,
+        "verdict": "pass"
+       }
+      },
+      {
+       "id": "a78cd6a7b684d916fb3b20ef122cf86f",
+       "time": "2026-11-03T09:10:00+00:00",
+       "type": "orc.command.finished.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "command": "design",
+        "outcome": "succeeded",
+        "seconds": 600
+       }
+      },
+      {
+       "id": "0c4c7cbe551824c4bda5e13fa230ad4f",
+       "time": "2026-11-03T09:25:00+00:00",
+       "type": "orc.owner.decided.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "1612e28c9e2cc947feb60909d325cd53e7520a76",
+        "decision": "approved",
+        "despite_review": false,
+        "questions": 1,
+        "reviewed_commit": "1612e28c9e2cc947feb60909d325cd53e7520a76",
+        "version": "2"
+       }
+      },
+      {
+       "id": "2b7c1d966b7f2519927564b78eca65b3",
+       "time": "2026-11-03T09:41:00+00:00",
+       "type": "orc.agent.finished.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "agent": "test",
+        "brief": "92bdcec9998b4c2e",
+        "cached_tokens": 26000,
+        "cost_usd": 0.69,
+        "effort": "high",
+        "harness": "claude",
+        "input_tokens": 50000,
+        "model": "claude-opus-5-5",
+        "models": [
+         "claude-opus-5-5"
+        ],
+        "outcome": "succeeded",
+        "output_tokens": 7600,
+        "seconds": 840
+       }
+      },
+      {
+       "id": "55dcad24d6b6694e8f81e98da4d7aedc",
+       "time": "2026-11-03T10:20:00+00:00",
+       "type": "orc.agent.finished.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "agent": "engineering",
+        "brief": "2222db6f15e87633",
+        "cached_tokens": 92000,
+        "cost_usd": 2.05,
+        "effort": "high",
+        "harness": "claude",
+        "input_tokens": 138000,
+        "model": "claude-opus-5-5",
+        "models": [
+         "claude-opus-5-5"
+        ],
+        "outcome": "succeeded",
+        "output_tokens": 19000,
+        "seconds": 2200
+       }
+      },
+      {
+       "id": "809901c5d57ec60b718ce49981cf8c3e",
+       "time": "2026-11-03T10:26:00+00:00",
+       "type": "orc.checks.recorded.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "aeedf3390f88f2e39759f3202f5d6f97ce2b9391",
+        "failed": 0,
+        "passed": 38,
+        "where": "CI"
+       }
+      },
+      {
+       "id": "1914c8252bca0e49de7721ca1cc4ab66",
+       "time": "2026-11-03T10:44:00+00:00",
+       "type": "orc.review.recorded.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "blocking": 0,
+        "commit": "aeedf3390f88f2e39759f3202f5d6f97ce2b9391",
+        "kind": "code",
+        "observation": 1,
+        "should_fix": 1,
+        "verdict": "pass"
+       }
+      },
+      {
+       "id": "041b7008eee72649552df3446c2311ce",
+       "time": "2026-11-03T10:45:00+00:00",
+       "type": "orc.command.finished.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "command": "build",
+        "outcome": "succeeded",
+        "seconds": 5100
+       }
+      },
+      {
+       "id": "6b03c7c9a163b34b92dbc782ab5ccbb3",
+       "time": "2026-11-03T10:52:00+00:00",
+       "type": "orc.deploy.finished.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "aeedf3390f88f2e39759f3202f5d6f97ce2b9391",
+        "environment": "preview",
+        "outcome": "succeeded",
+        "seconds": 64
+       }
+      },
+      {
+       "id": "7176e8b04f2fbf046a94c29f897ecad3",
+       "time": "2026-11-03T13:30:00+00:00",
+       "type": "orc.owner.decided.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "aeedf3390f88f2e39759f3202f5d6f97ce2b9391",
+        "decision": "accepted",
+        "despite_review": false,
+        "questions": 0,
+        "reviewed_commit": "aeedf3390f88f2e39759f3202f5d6f97ce2b9391",
+        "version": "2"
+       }
+      },
+      {
+       "id": "86fc6f337f44eb641f27f2922d4bf080",
+       "time": "2026-11-04T09:00:00+00:00",
+       "type": "orc.deploy.finished.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "aeedf3390f88f2e39759f3202f5d6f97ce2b9391",
+        "environment": "production",
+        "outcome": "succeeded",
+        "seconds": 71
+       }
+      }
+     ],
+     "facts": {
+      "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+      "change": "reading-stats",
+      "project": "paper-lantern",
+      "build_attempts": {
+       "count": 1,
+       "runs": [
+        {
+         "id": "55dcad24d6b6694e8f81e98da4d7aedc",
+         "outcome": "succeeded",
+         "events": [
+          {
+           "id": "1914c8252bca0e49de7721ca1cc4ab66",
+           "what": "code review passed"
+          },
+          {
+           "id": "7176e8b04f2fbf046a94c29f897ecad3",
+           "what": "owner: accepted"
+          }
+         ]
+        }
+       ]
+      },
+      "code_reviews": {
+       "sent_back": 0,
+       "passed": 1,
+       "sent_back_ids": [],
+       "passed_ids": [
+        "1914c8252bca0e49de7721ca1cc4ab66"
+       ]
+      },
+      "owner_sent_back": {
+       "count": 0,
+       "ids": []
+      },
+      "escalations": [],
+      "waits": [
+       {
+        "minutes": 165,
+        "waited": "2 h 45 min",
+        "step": "build",
+        "stop_id": "041b7008eee72649552df3446c2311ce",
+        "answer": "accepted",
+        "answer_id": "7176e8b04f2fbf046a94c29f897ecad3"
+       },
+       {
+        "minutes": 15,
+        "waited": "15 min",
+        "step": "design",
+        "stop_id": "a78cd6a7b684d916fb3b20ef122cf86f",
+        "answer": "approved",
+        "answer_id": "0c4c7cbe551824c4bda5e13fa230ad4f"
+       }
+      ]
+     }
+    },
+    {
+     "delivery": "32f85de98f85494e3c26466b645648de",
+     "change": "tide-alerts",
+     "project": "tide-tables",
+     "accepted": "2026-11-11T12:15:00+00:00",
+     "events": [
+      {
+       "id": "7e7bfc683ec92b75561b60a67f4b3486",
+       "time": "2026-11-10T14:00:00+00:00",
+       "type": "orc.agent.finished.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "agent": "engineering",
+        "brief": "2222db6f15e87633",
+        "cached_tokens": 85000,
+        "cost_usd": 1.9,
+        "effort": "high",
+        "harness": "claude",
+        "input_tokens": 129000,
+        "model": "claude-opus-5-5",
+        "models": [
+         "claude-opus-5-5"
+        ],
+        "outcome": "succeeded",
+        "output_tokens": 17500,
+        "seconds": 2050
+       }
+      },
+      {
+       "id": "da640d83103eb43bedc8dd972aa6cdca",
+       "time": "2026-11-10T14:01:00+00:00",
+       "type": "orc.run.escalated.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "dda1d897851311d65312636bc7b4747a900c071e",
+        "count": 1,
+        "kind": "rules"
+       }
+      },
+      {
+       "id": "3398a0b2d2163c9900815d8371cf202a",
+       "time": "2026-11-10T14:02:00+00:00",
+       "type": "orc.command.finished.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "command": "build",
+        "outcome": "stopped",
+        "seconds": 2160
+       }
+      },
+      {
+       "id": "3db783e8a6f63e9271adb1a7a539c903",
+       "time": "2026-11-11T08:40:00+00:00",
+       "type": "orc.owner.decided.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "dda1d897851311d65312636bc7b4747a900c071e",
+        "decision": "allowed",
+        "despite_review": false,
+        "questions": 0,
+        "reviewed_commit": "dda1d897851311d65312636bc7b4747a900c071e",
+        "version": "2"
+       }
+      },
+      {
+       "id": "839c1e619ff509e0c2423fc5ed1b0f7d",
+       "time": "2026-11-11T08:46:00+00:00",
+       "type": "orc.checks.recorded.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "dda1d897851311d65312636bc7b4747a900c071e",
+        "failed": 0,
+        "passed": 61,
+        "where": "CI"
+       }
+      },
+      {
+       "id": "a11489a37d60fc7b4a75638bed7c40fc",
+       "time": "2026-11-11T09:05:00+00:00",
+       "type": "orc.review.recorded.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "blocking": 1,
+        "commit": "dda1d897851311d65312636bc7b4747a900c071e",
+        "kind": "code",
+        "observation": 0,
+        "should_fix": 0,
+        "verdict": "changes_requested"
+       }
+      },
+      {
+       "id": "bf6cf1f3c2d33cdc68a90bf88b2702ee",
+       "time": "2026-11-11T09:38:00+00:00",
+       "type": "orc.agent.finished.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "agent": "engineering",
+        "brief": "2222db6f15e87633",
+        "cached_tokens": 90000,
+        "cost_usd": 1.41,
+        "effort": "high",
+        "harness": "claude",
+        "input_tokens": 118000,
+        "model": "claude-opus-5-5",
+        "models": [
+         "claude-opus-5-5"
+        ],
+        "outcome": "succeeded",
+        "output_tokens": 11000,
+        "seconds": 1700
+       }
+      },
+      {
+       "id": "df9435f12deb585e175b64f4979e58aa",
+       "time": "2026-11-11T09:44:00+00:00",
+       "type": "orc.checks.recorded.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "61d5a68c8ea97aed8894560c3d771f71f2f5e6e7",
+        "failed": 0,
+        "passed": 62,
+        "where": "CI"
+       }
+      },
+      {
+       "id": "9b85229a5fce0172d317e9d641b94b7f",
+       "time": "2026-11-11T10:01:00+00:00",
+       "type": "orc.review.recorded.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "blocking": 0,
+        "commit": "61d5a68c8ea97aed8894560c3d771f71f2f5e6e7",
+        "kind": "code",
+        "observation": 1,
+        "should_fix": 0,
+        "verdict": "pass"
+       }
+      },
+      {
+       "id": "d30d2cf2a07ddcf9f0905577e42e5810",
+       "time": "2026-11-11T10:02:00+00:00",
+       "type": "orc.command.finished.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "command": "build",
+        "outcome": "succeeded",
+        "seconds": 4900
+       }
+      },
+      {
+       "id": "827d57cfa298408af2f2b0d66714309f",
+       "time": "2026-11-11T10:09:00+00:00",
+       "type": "orc.deploy.finished.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "61d5a68c8ea97aed8894560c3d771f71f2f5e6e7",
+        "environment": "preview",
+        "outcome": "succeeded",
+        "seconds": 58
+       }
+      },
+      {
+       "id": "b6de99627d585c189a81e1e4fb99fef8",
+       "time": "2026-11-11T12:15:00+00:00",
+       "type": "orc.owner.decided.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "61d5a68c8ea97aed8894560c3d771f71f2f5e6e7",
+        "decision": "accepted",
+        "despite_review": false,
+        "questions": 0,
+        "reviewed_commit": "61d5a68c8ea97aed8894560c3d771f71f2f5e6e7",
+        "version": "2"
+       }
+      }
+     ],
+     "facts": {
+      "delivery": "32f85de98f85494e3c26466b645648de",
+      "change": "tide-alerts",
+      "project": "tide-tables",
+      "build_attempts": {
+       "count": 2,
+       "runs": [
+        {
+         "id": "7e7bfc683ec92b75561b60a67f4b3486",
+         "outcome": "succeeded",
+         "events": [
+          {
+           "id": "da640d83103eb43bedc8dd972aa6cdca",
+           "what": "escalated: rules"
+          },
+          {
+           "id": "3398a0b2d2163c9900815d8371cf202a",
+           "what": "stopped: build"
+          },
+          {
+           "id": "3db783e8a6f63e9271adb1a7a539c903",
+           "what": "owner: allowed"
+          },
+          {
+           "id": "a11489a37d60fc7b4a75638bed7c40fc",
+           "what": "code review sent back"
+          }
+         ]
+        },
+        {
+         "id": "bf6cf1f3c2d33cdc68a90bf88b2702ee",
+         "outcome": "succeeded",
+         "events": [
+          {
+           "id": "9b85229a5fce0172d317e9d641b94b7f",
+           "what": "code review passed"
+          },
+          {
+           "id": "b6de99627d585c189a81e1e4fb99fef8",
+           "what": "owner: accepted"
+          }
+         ]
+        }
+       ]
+      },
+      "code_reviews": {
+       "sent_back": 1,
+       "passed": 1,
+       "sent_back_ids": [
+        "a11489a37d60fc7b4a75638bed7c40fc"
+       ],
+       "passed_ids": [
+        "9b85229a5fce0172d317e9d641b94b7f"
+       ]
+      },
+      "owner_sent_back": {
+       "count": 0,
+       "ids": []
+      },
+      "escalations": [
+       {
+        "id": "da640d83103eb43bedc8dd972aa6cdca",
+        "kind": "rules",
+        "count": 1,
+        "answer": "allowed",
+        "answer_id": "3db783e8a6f63e9271adb1a7a539c903"
+       }
+      ],
+      "waits": [
+       {
+        "minutes": 1119,
+        "waited": "18 h 39 min",
+        "step": "rules",
+        "stop_id": "da640d83103eb43bedc8dd972aa6cdca",
+        "answer": "allowed",
+        "answer_id": "3db783e8a6f63e9271adb1a7a539c903"
+       },
+       {
+        "minutes": 133,
+        "waited": "2 h 13 min",
+        "step": "build",
+        "stop_id": "d30d2cf2a07ddcf9f0905577e42e5810",
+        "answer": "accepted",
+        "answer_id": "b6de99627d585c189a81e1e4fb99fef8"
+       }
+      ]
+     }
+    },
+    {
+     "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+     "change": "dark-mode",
+     "project": "paper-lantern",
+     "accepted": "2026-11-17T11:10:00+00:00",
+     "events": [
+      {
+       "id": "c281400a9a616a63f7127e918e1cd5cd",
+       "time": "2026-11-17T09:30:00+00:00",
+       "type": "orc.agent.finished.v1",
+       "project": "paper-lantern",
+       "change": "dark-mode",
+       "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "agent": "engineering",
+        "brief": "2222db6f15e87633",
+        "cached_tokens": 70000,
+        "cost_usd": 1.33,
+        "effort": "high",
+        "harness": "claude",
+        "input_tokens": 101000,
+        "model": "claude-opus-5-5",
+        "models": [
+         "claude-opus-5-5"
+        ],
+        "outcome": "succeeded",
+        "output_tokens": 12500,
+        "seconds": 1500
+       }
+      },
+      {
+       "id": "61c35504cbbf02e8eb13f1571b4400b7",
+       "time": "2026-11-17T09:35:00+00:00",
+       "type": "orc.checks.recorded.v1",
+       "project": "paper-lantern",
+       "change": "dark-mode",
+       "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "c8e2417361b1d5e01007c85072c4fa5a7a45c271",
+        "failed": 0,
+        "passed": 40,
+        "where": "CI"
+       }
+      },
+      {
+       "id": "ca713d7399eb4a81576fb0013e7ca891",
+       "time": "2026-11-17T09:51:00+00:00",
+       "type": "orc.review.recorded.v1",
+       "project": "paper-lantern",
+       "change": "dark-mode",
+       "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "blocking": 0,
+        "commit": "c8e2417361b1d5e01007c85072c4fa5a7a45c271",
+        "kind": "code",
+        "observation": 0,
+        "should_fix": 0,
+        "verdict": "pass"
+       }
+      },
+      {
+       "id": "ffa01b2a48765be19e93c2480cb33428",
+       "time": "2026-11-17T09:52:00+00:00",
+       "type": "orc.command.finished.v1",
+       "project": "paper-lantern",
+       "change": "dark-mode",
+       "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "command": "build",
+        "outcome": "succeeded",
+        "seconds": 1340
+       }
+      },
+      {
+       "id": "a3ca05d968d7aa227cf2f560ede102d3",
+       "time": "2026-11-17T09:58:00+00:00",
+       "type": "orc.deploy.finished.v1",
+       "project": "paper-lantern",
+       "change": "dark-mode",
+       "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "c8e2417361b1d5e01007c85072c4fa5a7a45c271",
+        "environment": "preview",
+        "outcome": "succeeded",
+        "seconds": 61
+       }
+      },
+      {
+       "id": "ca8f0134badedce13d5029c246066cdd",
+       "time": "2026-11-17T11:10:00+00:00",
+       "type": "orc.owner.decided.v1",
+       "project": "paper-lantern",
+       "change": "dark-mode",
+       "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "c8e2417361b1d5e01007c85072c4fa5a7a45c271",
+        "decision": "accepted",
+        "despite_review": false,
+        "questions": 0,
+        "reviewed_commit": "c8e2417361b1d5e01007c85072c4fa5a7a45c271",
+        "version": "2"
+       }
+      }
+     ],
+     "facts": {
+      "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+      "change": "dark-mode",
+      "project": "paper-lantern",
+      "build_attempts": {
+       "count": 1,
+       "runs": [
+        {
+         "id": "c281400a9a616a63f7127e918e1cd5cd",
+         "outcome": "succeeded",
+         "events": [
+          {
+           "id": "ca713d7399eb4a81576fb0013e7ca891",
+           "what": "code review passed"
+          },
+          {
+           "id": "ca8f0134badedce13d5029c246066cdd",
+           "what": "owner: accepted"
+          }
+         ]
+        }
+       ]
+      },
+      "code_reviews": {
+       "sent_back": 0,
+       "passed": 1,
+       "sent_back_ids": [],
+       "passed_ids": [
+        "ca713d7399eb4a81576fb0013e7ca891"
+       ]
+      },
+      "owner_sent_back": {
+       "count": 0,
+       "ids": []
+      },
+      "escalations": [],
+      "waits": [
+       {
+        "minutes": 78,
+        "waited": "1 h 18 min",
+        "step": "build",
+        "stop_id": "ffa01b2a48765be19e93c2480cb33428",
+        "answer": "accepted",
+        "answer_id": "ca8f0134badedce13d5029c246066cdd"
+       }
+      ]
+     }
+    }
+   ],
+   "friction_notes": [
+    {
+     "id": "2b00fbfddd465d1e8b9d3f19445dc37e",
+     "time": "2026-11-11T12:20:00+00:00",
+     "type": "orc.friction.noted.v1",
+     "project": "tide-tables",
+     "change": null,
+     "delivery": null,
+     "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+     "data": {
+      "note": "the dependency escalation waited overnight because I did not see it until the morning"
+     },
+     "printed_under": "32f85de98f85494e3c26466b645648de"
+    },
+    {
+     "id": "6e92651aa7daee50ce0f553c5c3b4976",
+     "time": "2026-11-18T08:00:00+00:00",
+     "type": "orc.friction.noted.v1",
+     "project": null,
+     "change": null,
+     "delivery": null,
+     "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+     "data": {
+      "note": "the spec review's comments arrived after I had already approved the spec"
+     },
+     "printed_under": null
+    }
+   ]
+  }
+ },
+ "propose": {
+  "code": 0,
+  "stdout": "# Retro: 3 changes accepted 2026-11-03 to 2026-11-17\n\n## reading-stats (paper-lantern)\n\nDelivery `d5eab718b6ea8515fbe38d5ed3b4aa92`, accepted 2026-11-03 (`7176e8b04f2fbf046a94c29f897ecad3`).\n\nbuild attempts: 1, spec review rounds: 1, code review rounds: 1, rule stops: 0, timeouts: 0\n\n| Stop | Event | Your answer | Event | Waited |\n|---|---|---|---|---|\n| design ended: succeeded | `a78cd6a7b684d916fb3b20ef122cf86f` | approved | `0c4c7cbe551824c4bda5e13fa230ad4f` | 15 min |\n| build ended: succeeded | `041b7008eee72649552df3446c2311ce` | accepted | `7176e8b04f2fbf046a94c29f897ecad3` | 2 h 45 min |\n\nFriction notes: none.\n\n## tide-alerts (tide-tables)\n\nDelivery `32f85de98f85494e3c26466b645648de`, accepted 2026-11-11 (`b6de99627d585c189a81e1e4fb99fef8`).\n\nbuild attempts: 2, spec review rounds: 0, code review rounds: 2, rule stops: 1, timeouts: 0\n\n| Stop | Event | Your answer | Event | Waited |\n|---|---|---|---|---|\n| escalated: rules (1) | `da640d83103eb43bedc8dd972aa6cdca` | allowed | `3db783e8a6f63e9271adb1a7a539c903` | 18 h 39 min |\n| build ended: succeeded | `d30d2cf2a07ddcf9f0905577e42e5810` | accepted | `b6de99627d585c189a81e1e4fb99fef8` | 2 h 13 min |\n\nFriction notes:\n\n- the dependency escalation waited overnight because I did not see it until the morning (`2b00fbfddd465d1e8b9d3f19445dc37e`)\n\n## dark-mode (paper-lantern)\n\nDelivery `9b85a104288f226a7f47f6d39ce8f858`, accepted 2026-11-17 (`ca8f0134badedce13d5029c246066cdd`).\n\nbuild attempts: 1, spec review rounds: 0, code review rounds: 1, rule stops: 0, timeouts: 0\n\n| Stop | Event | Your answer | Event | Waited |\n|---|---|---|---|---|\n| build ended: succeeded | `ffa01b2a48765be19e93c2480cb33428` | accepted | `ca8f0134badedce13d5029c246066cdd` | 1 h 18 min |\n\nFriction notes: none.\n\n## Other friction notes\n\n- the spec review's comments arrived after I had already approved the spec (`6e92651aa7daee50ce0f553c5c3b4976`)\n\n## Causes that repeat\n\n1. Changes waited hours on the owner, some of them overnight. (3 changes, 4 events): `da640d83103eb43bedc8dd972aa6cdca`, `3db783e8a6f63e9271adb1a7a539c903`, `7176e8b04f2fbf046a94c29f897ecad3`, `ca8f0134badedce13d5029c246066cdd`\n\n## What went well\n\n- dark-mode passed its code review the first time. `ca713d7399eb4a81576fb0013e7ca891`\n\n## Proposal: Tell the owner when a run stops for them\n\nThe problem: Stops waited for hours on the owner, who saw them only the next morning.\n\nThe change: Send a desktop notification when a run stops for the owner, naming the stop.\n\nRests on (3 changes, 3 events): `da640d83103eb43bedc8dd972aa6cdca`, `7176e8b04f2fbf046a94c29f897ecad3`, `ca8f0134badedce13d5029c246066cdd`\n\nDrafted by Flight Recorder (`claude-sonnet-5-5`, prompt `<hash>`) from a retro of 3 changes accepted 2026-11-03 to 2026-11-17; the ids are events in the factory's log.\nopened: https://github.com/richardkdrew/agentic-orc-factory/issues/42\n",
+  "issues": [
+   {
+    "args": [
+     "issue",
+     "create",
+     "--repo",
+     "richardkdrew/agentic-orc-factory",
+     "--title",
+     "Tell the owner when a run stops for them",
+     "--body-file",
+     "-"
+    ],
+    "body": "The problem: Stops waited for hours on the owner, who saw them only the next morning.\n\nThe change: Send a desktop notification when a run stops for the owner, naming the stop.\n\nRests on (3 changes, 3 events): `da640d83103eb43bedc8dd972aa6cdca`, `7176e8b04f2fbf046a94c29f897ecad3`, `ca8f0134badedce13d5029c246066cdd`\n\nDrafted by Flight Recorder (`claude-sonnet-5-5`, prompt `<hash>`) from a retro of 3 changes accepted 2026-11-03 to 2026-11-17; the ids are events in the factory's log."
+   }
+  ],
+  "facts": {
+   "changes": [
+    {
+     "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+     "change": "reading-stats",
+     "project": "paper-lantern",
+     "accepted": "2026-11-03T13:30:00+00:00",
+     "events": [
+      {
+       "id": "1f5985c73b0e5fd3a63c78caf63c8f86",
+       "time": "2026-11-03T09:00:00+00:00",
+       "type": "orc.agent.finished.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "agent": "design",
+        "brief": "9a8c4da6d7f6aa97",
+        "cached_tokens": 15000,
+        "cost_usd": 0.44,
+        "effort": "high",
+        "harness": "claude",
+        "input_tokens": 39000,
+        "model": "claude-opus-5-5",
+        "models": [
+         "claude-opus-5-5"
+        ],
+        "outcome": "succeeded",
+        "output_tokens": 4800,
+        "seconds": 480
+       }
+      },
+      {
+       "id": "9360fb45910004d3dad9022bcf491208",
+       "time": "2026-11-03T09:09:00+00:00",
+       "type": "orc.review.recorded.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "blocking": 0,
+        "commit": "1612e28c9e2cc947feb60909d325cd53e7520a76",
+        "kind": "spec",
+        "observation": 2,
+        "should_fix": 1,
+        "verdict": "pass"
+       }
+      },
+      {
+       "id": "a78cd6a7b684d916fb3b20ef122cf86f",
+       "time": "2026-11-03T09:10:00+00:00",
+       "type": "orc.command.finished.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "command": "design",
+        "outcome": "succeeded",
+        "seconds": 600
+       }
+      },
+      {
+       "id": "0c4c7cbe551824c4bda5e13fa230ad4f",
+       "time": "2026-11-03T09:25:00+00:00",
+       "type": "orc.owner.decided.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "1612e28c9e2cc947feb60909d325cd53e7520a76",
+        "decision": "approved",
+        "despite_review": false,
+        "questions": 1,
+        "reviewed_commit": "1612e28c9e2cc947feb60909d325cd53e7520a76",
+        "version": "2"
+       }
+      },
+      {
+       "id": "2b7c1d966b7f2519927564b78eca65b3",
+       "time": "2026-11-03T09:41:00+00:00",
+       "type": "orc.agent.finished.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "agent": "test",
+        "brief": "92bdcec9998b4c2e",
+        "cached_tokens": 26000,
+        "cost_usd": 0.69,
+        "effort": "high",
+        "harness": "claude",
+        "input_tokens": 50000,
+        "model": "claude-opus-5-5",
+        "models": [
+         "claude-opus-5-5"
+        ],
+        "outcome": "succeeded",
+        "output_tokens": 7600,
+        "seconds": 840
+       }
+      },
+      {
+       "id": "55dcad24d6b6694e8f81e98da4d7aedc",
+       "time": "2026-11-03T10:20:00+00:00",
+       "type": "orc.agent.finished.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "agent": "engineering",
+        "brief": "2222db6f15e87633",
+        "cached_tokens": 92000,
+        "cost_usd": 2.05,
+        "effort": "high",
+        "harness": "claude",
+        "input_tokens": 138000,
+        "model": "claude-opus-5-5",
+        "models": [
+         "claude-opus-5-5"
+        ],
+        "outcome": "succeeded",
+        "output_tokens": 19000,
+        "seconds": 2200
+       }
+      },
+      {
+       "id": "809901c5d57ec60b718ce49981cf8c3e",
+       "time": "2026-11-03T10:26:00+00:00",
+       "type": "orc.checks.recorded.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "aeedf3390f88f2e39759f3202f5d6f97ce2b9391",
+        "failed": 0,
+        "passed": 38,
+        "where": "CI"
+       }
+      },
+      {
+       "id": "1914c8252bca0e49de7721ca1cc4ab66",
+       "time": "2026-11-03T10:44:00+00:00",
+       "type": "orc.review.recorded.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "blocking": 0,
+        "commit": "aeedf3390f88f2e39759f3202f5d6f97ce2b9391",
+        "kind": "code",
+        "observation": 1,
+        "should_fix": 1,
+        "verdict": "pass"
+       }
+      },
+      {
+       "id": "041b7008eee72649552df3446c2311ce",
+       "time": "2026-11-03T10:45:00+00:00",
+       "type": "orc.command.finished.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "command": "build",
+        "outcome": "succeeded",
+        "seconds": 5100
+       }
+      },
+      {
+       "id": "6b03c7c9a163b34b92dbc782ab5ccbb3",
+       "time": "2026-11-03T10:52:00+00:00",
+       "type": "orc.deploy.finished.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "aeedf3390f88f2e39759f3202f5d6f97ce2b9391",
+        "environment": "preview",
+        "outcome": "succeeded",
+        "seconds": 64
+       }
+      },
+      {
+       "id": "7176e8b04f2fbf046a94c29f897ecad3",
+       "time": "2026-11-03T13:30:00+00:00",
+       "type": "orc.owner.decided.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "aeedf3390f88f2e39759f3202f5d6f97ce2b9391",
+        "decision": "accepted",
+        "despite_review": false,
+        "questions": 0,
+        "reviewed_commit": "aeedf3390f88f2e39759f3202f5d6f97ce2b9391",
+        "version": "2"
+       }
+      },
+      {
+       "id": "86fc6f337f44eb641f27f2922d4bf080",
+       "time": "2026-11-04T09:00:00+00:00",
+       "type": "orc.deploy.finished.v1",
+       "project": "paper-lantern",
+       "change": "reading-stats",
+       "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "aeedf3390f88f2e39759f3202f5d6f97ce2b9391",
+        "environment": "production",
+        "outcome": "succeeded",
+        "seconds": 71
+       }
+      }
+     ],
+     "facts": {
+      "delivery": "d5eab718b6ea8515fbe38d5ed3b4aa92",
+      "change": "reading-stats",
+      "project": "paper-lantern",
+      "build_attempts": {
+       "count": 1,
+       "runs": [
+        {
+         "id": "55dcad24d6b6694e8f81e98da4d7aedc",
+         "outcome": "succeeded",
+         "events": [
+          {
+           "id": "1914c8252bca0e49de7721ca1cc4ab66",
+           "what": "code review passed"
+          },
+          {
+           "id": "7176e8b04f2fbf046a94c29f897ecad3",
+           "what": "owner: accepted"
+          }
+         ]
+        }
+       ]
+      },
+      "code_reviews": {
+       "sent_back": 0,
+       "passed": 1,
+       "sent_back_ids": [],
+       "passed_ids": [
+        "1914c8252bca0e49de7721ca1cc4ab66"
+       ]
+      },
+      "owner_sent_back": {
+       "count": 0,
+       "ids": []
+      },
+      "escalations": [],
+      "waits": [
+       {
+        "minutes": 165,
+        "waited": "2 h 45 min",
+        "step": "build",
+        "stop_id": "041b7008eee72649552df3446c2311ce",
+        "answer": "accepted",
+        "answer_id": "7176e8b04f2fbf046a94c29f897ecad3"
+       },
+       {
+        "minutes": 15,
+        "waited": "15 min",
+        "step": "design",
+        "stop_id": "a78cd6a7b684d916fb3b20ef122cf86f",
+        "answer": "approved",
+        "answer_id": "0c4c7cbe551824c4bda5e13fa230ad4f"
+       }
+      ]
+     }
+    },
+    {
+     "delivery": "32f85de98f85494e3c26466b645648de",
+     "change": "tide-alerts",
+     "project": "tide-tables",
+     "accepted": "2026-11-11T12:15:00+00:00",
+     "events": [
+      {
+       "id": "7e7bfc683ec92b75561b60a67f4b3486",
+       "time": "2026-11-10T14:00:00+00:00",
+       "type": "orc.agent.finished.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "agent": "engineering",
+        "brief": "2222db6f15e87633",
+        "cached_tokens": 85000,
+        "cost_usd": 1.9,
+        "effort": "high",
+        "harness": "claude",
+        "input_tokens": 129000,
+        "model": "claude-opus-5-5",
+        "models": [
+         "claude-opus-5-5"
+        ],
+        "outcome": "succeeded",
+        "output_tokens": 17500,
+        "seconds": 2050
+       }
+      },
+      {
+       "id": "da640d83103eb43bedc8dd972aa6cdca",
+       "time": "2026-11-10T14:01:00+00:00",
+       "type": "orc.run.escalated.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "dda1d897851311d65312636bc7b4747a900c071e",
+        "count": 1,
+        "kind": "rules"
+       }
+      },
+      {
+       "id": "3398a0b2d2163c9900815d8371cf202a",
+       "time": "2026-11-10T14:02:00+00:00",
+       "type": "orc.command.finished.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "command": "build",
+        "outcome": "stopped",
+        "seconds": 2160
+       }
+      },
+      {
+       "id": "3db783e8a6f63e9271adb1a7a539c903",
+       "time": "2026-11-11T08:40:00+00:00",
+       "type": "orc.owner.decided.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "dda1d897851311d65312636bc7b4747a900c071e",
+        "decision": "allowed",
+        "despite_review": false,
+        "questions": 0,
+        "reviewed_commit": "dda1d897851311d65312636bc7b4747a900c071e",
+        "version": "2"
+       }
+      },
+      {
+       "id": "839c1e619ff509e0c2423fc5ed1b0f7d",
+       "time": "2026-11-11T08:46:00+00:00",
+       "type": "orc.checks.recorded.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "dda1d897851311d65312636bc7b4747a900c071e",
+        "failed": 0,
+        "passed": 61,
+        "where": "CI"
+       }
+      },
+      {
+       "id": "a11489a37d60fc7b4a75638bed7c40fc",
+       "time": "2026-11-11T09:05:00+00:00",
+       "type": "orc.review.recorded.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "blocking": 1,
+        "commit": "dda1d897851311d65312636bc7b4747a900c071e",
+        "kind": "code",
+        "observation": 0,
+        "should_fix": 0,
+        "verdict": "changes_requested"
+       }
+      },
+      {
+       "id": "bf6cf1f3c2d33cdc68a90bf88b2702ee",
+       "time": "2026-11-11T09:38:00+00:00",
+       "type": "orc.agent.finished.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "agent": "engineering",
+        "brief": "2222db6f15e87633",
+        "cached_tokens": 90000,
+        "cost_usd": 1.41,
+        "effort": "high",
+        "harness": "claude",
+        "input_tokens": 118000,
+        "model": "claude-opus-5-5",
+        "models": [
+         "claude-opus-5-5"
+        ],
+        "outcome": "succeeded",
+        "output_tokens": 11000,
+        "seconds": 1700
+       }
+      },
+      {
+       "id": "df9435f12deb585e175b64f4979e58aa",
+       "time": "2026-11-11T09:44:00+00:00",
+       "type": "orc.checks.recorded.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "61d5a68c8ea97aed8894560c3d771f71f2f5e6e7",
+        "failed": 0,
+        "passed": 62,
+        "where": "CI"
+       }
+      },
+      {
+       "id": "9b85229a5fce0172d317e9d641b94b7f",
+       "time": "2026-11-11T10:01:00+00:00",
+       "type": "orc.review.recorded.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "blocking": 0,
+        "commit": "61d5a68c8ea97aed8894560c3d771f71f2f5e6e7",
+        "kind": "code",
+        "observation": 1,
+        "should_fix": 0,
+        "verdict": "pass"
+       }
+      },
+      {
+       "id": "d30d2cf2a07ddcf9f0905577e42e5810",
+       "time": "2026-11-11T10:02:00+00:00",
+       "type": "orc.command.finished.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "command": "build",
+        "outcome": "succeeded",
+        "seconds": 4900
+       }
+      },
+      {
+       "id": "827d57cfa298408af2f2b0d66714309f",
+       "time": "2026-11-11T10:09:00+00:00",
+       "type": "orc.deploy.finished.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "61d5a68c8ea97aed8894560c3d771f71f2f5e6e7",
+        "environment": "preview",
+        "outcome": "succeeded",
+        "seconds": 58
+       }
+      },
+      {
+       "id": "b6de99627d585c189a81e1e4fb99fef8",
+       "time": "2026-11-11T12:15:00+00:00",
+       "type": "orc.owner.decided.v1",
+       "project": "tide-tables",
+       "change": "tide-alerts",
+       "delivery": "32f85de98f85494e3c26466b645648de",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "61d5a68c8ea97aed8894560c3d771f71f2f5e6e7",
+        "decision": "accepted",
+        "despite_review": false,
+        "questions": 0,
+        "reviewed_commit": "61d5a68c8ea97aed8894560c3d771f71f2f5e6e7",
+        "version": "2"
+       }
+      }
+     ],
+     "facts": {
+      "delivery": "32f85de98f85494e3c26466b645648de",
+      "change": "tide-alerts",
+      "project": "tide-tables",
+      "build_attempts": {
+       "count": 2,
+       "runs": [
+        {
+         "id": "7e7bfc683ec92b75561b60a67f4b3486",
+         "outcome": "succeeded",
+         "events": [
+          {
+           "id": "da640d83103eb43bedc8dd972aa6cdca",
+           "what": "escalated: rules"
+          },
+          {
+           "id": "3398a0b2d2163c9900815d8371cf202a",
+           "what": "stopped: build"
+          },
+          {
+           "id": "3db783e8a6f63e9271adb1a7a539c903",
+           "what": "owner: allowed"
+          },
+          {
+           "id": "a11489a37d60fc7b4a75638bed7c40fc",
+           "what": "code review sent back"
+          }
+         ]
+        },
+        {
+         "id": "bf6cf1f3c2d33cdc68a90bf88b2702ee",
+         "outcome": "succeeded",
+         "events": [
+          {
+           "id": "9b85229a5fce0172d317e9d641b94b7f",
+           "what": "code review passed"
+          },
+          {
+           "id": "b6de99627d585c189a81e1e4fb99fef8",
+           "what": "owner: accepted"
+          }
+         ]
+        }
+       ]
+      },
+      "code_reviews": {
+       "sent_back": 1,
+       "passed": 1,
+       "sent_back_ids": [
+        "a11489a37d60fc7b4a75638bed7c40fc"
+       ],
+       "passed_ids": [
+        "9b85229a5fce0172d317e9d641b94b7f"
+       ]
+      },
+      "owner_sent_back": {
+       "count": 0,
+       "ids": []
+      },
+      "escalations": [
+       {
+        "id": "da640d83103eb43bedc8dd972aa6cdca",
+        "kind": "rules",
+        "count": 1,
+        "answer": "allowed",
+        "answer_id": "3db783e8a6f63e9271adb1a7a539c903"
+       }
+      ],
+      "waits": [
+       {
+        "minutes": 1119,
+        "waited": "18 h 39 min",
+        "step": "rules",
+        "stop_id": "da640d83103eb43bedc8dd972aa6cdca",
+        "answer": "allowed",
+        "answer_id": "3db783e8a6f63e9271adb1a7a539c903"
+       },
+       {
+        "minutes": 133,
+        "waited": "2 h 13 min",
+        "step": "build",
+        "stop_id": "d30d2cf2a07ddcf9f0905577e42e5810",
+        "answer": "accepted",
+        "answer_id": "b6de99627d585c189a81e1e4fb99fef8"
+       }
+      ]
+     }
+    },
+    {
+     "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+     "change": "dark-mode",
+     "project": "paper-lantern",
+     "accepted": "2026-11-17T11:10:00+00:00",
+     "events": [
+      {
+       "id": "c281400a9a616a63f7127e918e1cd5cd",
+       "time": "2026-11-17T09:30:00+00:00",
+       "type": "orc.agent.finished.v1",
+       "project": "paper-lantern",
+       "change": "dark-mode",
+       "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "agent": "engineering",
+        "brief": "2222db6f15e87633",
+        "cached_tokens": 70000,
+        "cost_usd": 1.33,
+        "effort": "high",
+        "harness": "claude",
+        "input_tokens": 101000,
+        "model": "claude-opus-5-5",
+        "models": [
+         "claude-opus-5-5"
+        ],
+        "outcome": "succeeded",
+        "output_tokens": 12500,
+        "seconds": 1500
+       }
+      },
+      {
+       "id": "61c35504cbbf02e8eb13f1571b4400b7",
+       "time": "2026-11-17T09:35:00+00:00",
+       "type": "orc.checks.recorded.v1",
+       "project": "paper-lantern",
+       "change": "dark-mode",
+       "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "c8e2417361b1d5e01007c85072c4fa5a7a45c271",
+        "failed": 0,
+        "passed": 40,
+        "where": "CI"
+       }
+      },
+      {
+       "id": "ca713d7399eb4a81576fb0013e7ca891",
+       "time": "2026-11-17T09:51:00+00:00",
+       "type": "orc.review.recorded.v1",
+       "project": "paper-lantern",
+       "change": "dark-mode",
+       "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "blocking": 0,
+        "commit": "c8e2417361b1d5e01007c85072c4fa5a7a45c271",
+        "kind": "code",
+        "observation": 0,
+        "should_fix": 0,
+        "verdict": "pass"
+       }
+      },
+      {
+       "id": "ffa01b2a48765be19e93c2480cb33428",
+       "time": "2026-11-17T09:52:00+00:00",
+       "type": "orc.command.finished.v1",
+       "project": "paper-lantern",
+       "change": "dark-mode",
+       "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "command": "build",
+        "outcome": "succeeded",
+        "seconds": 1340
+       }
+      },
+      {
+       "id": "a3ca05d968d7aa227cf2f560ede102d3",
+       "time": "2026-11-17T09:58:00+00:00",
+       "type": "orc.deploy.finished.v1",
+       "project": "paper-lantern",
+       "change": "dark-mode",
+       "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "c8e2417361b1d5e01007c85072c4fa5a7a45c271",
+        "environment": "preview",
+        "outcome": "succeeded",
+        "seconds": 61
+       }
+      },
+      {
+       "id": "ca8f0134badedce13d5029c246066cdd",
+       "time": "2026-11-17T11:10:00+00:00",
+       "type": "orc.owner.decided.v1",
+       "project": "paper-lantern",
+       "change": "dark-mode",
+       "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+       "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+       "data": {
+        "commit": "c8e2417361b1d5e01007c85072c4fa5a7a45c271",
+        "decision": "accepted",
+        "despite_review": false,
+        "questions": 0,
+        "reviewed_commit": "c8e2417361b1d5e01007c85072c4fa5a7a45c271",
+        "version": "2"
+       }
+      }
+     ],
+     "facts": {
+      "delivery": "9b85a104288f226a7f47f6d39ce8f858",
+      "change": "dark-mode",
+      "project": "paper-lantern",
+      "build_attempts": {
+       "count": 1,
+       "runs": [
+        {
+         "id": "c281400a9a616a63f7127e918e1cd5cd",
+         "outcome": "succeeded",
+         "events": [
+          {
+           "id": "ca713d7399eb4a81576fb0013e7ca891",
+           "what": "code review passed"
+          },
+          {
+           "id": "ca8f0134badedce13d5029c246066cdd",
+           "what": "owner: accepted"
+          }
+         ]
+        }
+       ]
+      },
+      "code_reviews": {
+       "sent_back": 0,
+       "passed": 1,
+       "sent_back_ids": [],
+       "passed_ids": [
+        "ca713d7399eb4a81576fb0013e7ca891"
+       ]
+      },
+      "owner_sent_back": {
+       "count": 0,
+       "ids": []
+      },
+      "escalations": [],
+      "waits": [
+       {
+        "minutes": 78,
+        "waited": "1 h 18 min",
+        "step": "build",
+        "stop_id": "ffa01b2a48765be19e93c2480cb33428",
+        "answer": "accepted",
+        "answer_id": "ca8f0134badedce13d5029c246066cdd"
+       }
+      ]
+     }
+    }
+   ],
+   "friction_notes": [
+    {
+     "id": "2b00fbfddd465d1e8b9d3f19445dc37e",
+     "time": "2026-11-11T12:20:00+00:00",
+     "type": "orc.friction.noted.v1",
+     "project": "tide-tables",
+     "change": null,
+     "delivery": null,
+     "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+     "data": {
+      "note": "the dependency escalation waited overnight because I did not see it until the morning"
+     },
+     "printed_under": "32f85de98f85494e3c26466b645648de"
+    },
+    {
+     "id": "6e92651aa7daee50ce0f553c5c3b4976",
+     "time": "2026-11-18T08:00:00+00:00",
+     "type": "orc.friction.noted.v1",
+     "project": null,
+     "change": null,
+     "delivery": null,
+     "source": "orc@b60dcff80f5b448d3f10bae608e063c900193148",
+     "data": {
+      "note": "the spec review's comments arrived after I had already approved the spec"
+     },
+     "printed_under": null
+    }
+   ]
+  }
+ }
+}

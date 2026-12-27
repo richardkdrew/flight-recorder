@@ -56,6 +56,22 @@ describe("usage", () => {
   });
 });
 
+describe("the default log", () => {
+  test.each([
+    ["ask", "factory", ["ask", "a question"]],
+    ["retro", "factory", ["retro"]],
+    ["propose", "factory", ["propose"]],
+    ["export", "orc", ["export", "events.jsonl"]],
+  ])("flight %s reads the log of %s", async (_command, folder, argv) => {
+    const state = join(tempDir(), "state");
+    const run = await flight(argv, [], { env: { XDG_STATE_HOME: state } });
+    expect(run.code).toBe(1);
+    expect(run.stderr).toBe(
+      `flight: no event log at ${join(state, folder, "events.db")}\n`,
+    );
+  });
+});
+
 describe("configuration", () => {
   test("a missing ANTHROPIC_API_KEY with no sign-in exits 1 and says to set it or sign in, before any model call", async () => {
     const run = await flight(

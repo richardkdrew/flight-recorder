@@ -14,8 +14,11 @@ Pitch: the factory built the thing that critiques the factory.
 
 ## What the factory records
 
-The factory keeps one SQLite file, `$XDG_STATE_HOME/orc/events.db` (by default `~/.local/state/orc/events.db`), for every project it builds.
-It has one table, and rows are only ever added:
+The factory keeps one SQLite file, `$XDG_STATE_HOME/factory/events.db` (by default `~/.local/state/factory/events.db`), for every project it builds.
+orc, the factory before it, kept its own at `$XDG_STATE_HOME/orc/events.db`, which no longer grows.
+With no `--log`, `flight ask`, `flight retro` and `flight propose` read the factory's log, and `flight export` reads orc's.
+The core counts only orc's events so far, the ones described here, whichever log it reads.
+orc's log has one table, and rows are only ever added:
 
 ```sql
 CREATE TABLE events (

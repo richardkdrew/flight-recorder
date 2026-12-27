@@ -23,4 +23,4 @@ Not doing: any other change to how either command writes, reads the log or calls
 
 ## Key decisions
 
-- The choice in force, and why if it isn't obvious (ADR if there is one).
+- This is also the factory's proving run: the first real change through the tester, the freeze, the builder, the other vendor's review and the merge, so it takes the full loop though a fix this small would normally need only a builder and a review.

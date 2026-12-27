@@ -14,7 +14,7 @@ Not doing: the published data set and the site, which keep showing orc's history
 
 | # | Kind | Criterion | Evidence |
 |---|---|---|---|
-| 1 | New | With no `--log`, `flight ask`, `flight retro` and `flight propose` read `$XDG_STATE_HOME/factory/events.db`, or `~/.local/state/factory/events.db` when that is not set, and their usage text says so | Not yet verified |
+| 1 | New | With no `--log`, `flight ask`, `flight retro` and `flight propose` read `$XDG_STATE_HOME/factory/events.db`, or `~/.local/state/factory/events.db` when that is not set, and their usage text says so | Verified by `acceptance/002-default-log.test.ts`, frozen at 5b57a32 and passing in CI at b7dfc5d; merged in #45 |
 | 2 | New | On a log of factory events, an answer and the retro count each outcome's build attempts from its builder runs, its reviews and their findings, its stops and who allowed them, and the decisions the Owner and the Chief took, each with the ids of the events it counts | Not yet verified |
 | 3 | New | `flight propose` opens its confirmed proposal on the factory's repository, `richardkdrew/agentic-software-factory-v3` | Not yet verified |
 | 4 | New | In a log that holds factory events, events the factory's catalogue no longer writes, and orc's events, are left out of every count, so such a log gives the same counts as one without them | Not yet verified |

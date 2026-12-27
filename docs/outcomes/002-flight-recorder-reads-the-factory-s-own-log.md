@@ -26,5 +26,5 @@ Not doing: the published data set and the site, which keep showing orc's history
 
 ## Key decisions
 
-- The Chief delivers this outcome, from a session the Owner starts with `factory`, and chooses its tasks and how each is built, as the factory's first change the Chief manages.
+- The Chief manages this outcome, from a session the Owner starts with `factory`, as the first it manages: it plans the tasks and sends each to the workers who build, test and review it, doing only small fixes itself.
 - Only the factory's log is read: orc's history stays in the published data set, and reading two logs with two catalogues would double what the counts must know for history that no longer grows.

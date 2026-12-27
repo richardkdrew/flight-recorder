@@ -65,14 +65,14 @@ test("AC6 a section's heading names the change and its project's last path segme
   assert.ok(!run.stdout.includes("/Users/someone"), `stdout holds a full folder path\n${show(run)}`);
 });
 
-test("AC6 flight retro with no --log reads the factory's default log", async () => {
+test("AC6 (002.1) flight retro with no --log reads the factory's default log", async () => {
   const dir = tempDir();
   const state = join(dir, "state");
-  makeLog(join(state, "orc", "events.db"), RANGE_EVENTS);
+  makeLog(join(state, "factory", "events.db"), RANGE_EVENTS);
   const run = await retro([], { env: envFor(join(dir, "home"), state), replies: [notEnoughData(NEEDS)] });
   assert.deepEqual(
     changeHeadings(run.stdout),
     [heading(RANGE.second), heading(RANGE.third), heading(RANGE.fifth), heading(RANGE.reopened), heading(RANGE.sixth)],
-    `the sections should come from $XDG_STATE_HOME/orc/events.db\n${show(run)}`,
+    `the sections should come from $XDG_STATE_HOME/factory/events.db\n${show(run)}`,
   );
 });

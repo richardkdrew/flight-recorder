@@ -43,12 +43,12 @@ test("AC8 flight retro --log leaves the log's bytes identical and creates no fil
   assertNothingNew(before, log, run);
 });
 
-test("AC8 flight retro on the default log leaves it identical and creates no file in $HOME or $XDG_STATE_HOME", async () => {
+test("AC8 (002.1) flight retro on the default log leaves it identical and creates no file in $HOME or $XDG_STATE_HOME", async () => {
   const dir = tempDir();
   const home = join(dir, "home");
   const state = join(dir, "state");
   mkdirSync(home);
-  const log = makeLog(join(state, "orc", "events.db"), RANGE_EVENTS);
+  const log = makeLog(join(state, "factory", "events.db"), RANGE_EVENTS);
   const hash = sha256(log);
   const before = snapshot([home, state]);
   const run = await retro([], { env: envFor(home, state), replies: [notEnoughData(NEEDS)] });
@@ -56,19 +56,19 @@ test("AC8 flight retro on the default log leaves it identical and creates no fil
   assert.equal(changeHeadings(run.stdout).length, 5, `the retro should cover 5 changes\n${show(run)}`);
   assert.equal(sha256(log), hash, "the log's bytes changed");
   // The log's folder is inside $XDG_STATE_HOME, so its -wal and -shm are the only new files allowed there.
-  const allowed = new Set([join("orc", "events.db-wal"), join("orc", "events.db-shm")]);
+  const allowed = new Set([join("factory", "events.db-wal"), join("factory", "events.db-shm")]);
   const added = filesUnder(state).filter((f) => !before.get(state)!.includes(f) && !allowed.has(f));
   assert.deepEqual(added, [], `flight retro created ${added.join(", ")} in $XDG_STATE_HOME\n${show(run)}`);
   const addedHome = filesUnder(home).filter((f) => !before.get(home)!.includes(f));
   assert.deepEqual(addedHome, [], `flight retro created ${addedHome.join(", ")} in $HOME\n${show(run)}`);
 });
 
-test("AC8 two runs of flight retro on the same log cover the same changes", async () => {
+test("AC8 (002.1) two runs of flight retro on the same default log cover the same changes", async () => {
   const dir = tempDir();
   const home = join(dir, "home");
   const state = join(dir, "state");
   mkdirSync(home);
-  const log = makeLog(join(state, "orc", "events.db"), RANGE_EVENTS);
+  const log = makeLog(join(state, "factory", "events.db"), RANGE_EVENTS);
   const env = envFor(home, state);
   const firstRun = await retro([], { env, replies: [notEnoughData(NEEDS)] });
   const secondRun = await retro([], { env, replies: [notEnoughData(NEEDS)] });

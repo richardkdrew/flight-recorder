@@ -74,8 +74,9 @@ Run it again for a new draft.
 
 ## On a factory's own log
 
-With no `--log`, each command reads the factory's own log, `$XDG_STATE_HOME/orc/events.db`, which is `~/.local/state/orc/events.db` unless you set `XDG_STATE_HOME`.
-It opens that file read-only.
+With no `--log`, `flight ask`, `flight retro` and `flight propose` read the factory's own log, `$XDG_STATE_HOME/factory/events.db`, which is `~/.local/state/factory/events.db` unless you set `XDG_STATE_HOME`.
+`flight export` reads the log of orc, the factory before it, `$XDG_STATE_HOME/orc/events.db`.
+Each opens its log read-only.
 
 ## How it was built
 

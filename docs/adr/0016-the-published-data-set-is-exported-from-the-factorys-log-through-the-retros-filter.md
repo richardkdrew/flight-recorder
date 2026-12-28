@@ -1,6 +1,7 @@
 # 0016: The published data set is exported from the factory's log, through the retro's filter and the catalogue's safe fields
 
-Status: proposed
+Status: accepted
+Decided by: Richard Drew
 Date: 2026-12-28
 Supersedes: the parts of 0008 that assume orc's log: which events are exported, which fields are filtered and how an event finds its pull request; and, of 0013, the consequence that `flight export` and `flight prepare` read only orc's history, and the sentence that orc's catalogue is removed once the site's data set is exported from the factory's log
 

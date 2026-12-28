@@ -1,6 +1,6 @@
 # 003: The site's data set comes from the factory's log
 
-**Status:** Proposed  
+**Status:** In progress  
 **Blockers:** None
 
 ## Goal

@@ -8,10 +8,8 @@ import * as z from "zod";
 export interface Config {
   /** The key for the model provider, or undefined when it is not set. */
   readonly apiKey: string | undefined;
-  /** The factory's own log, which `flight ask`, `flight retro` and `flight propose` read by default. */
+  /** The factory's own log, which every command that takes `--log` reads by default. */
   readonly factoryLogPath: string;
-  /** orc's log, exactly where its `events.path()` puts it, which `flight export` reads by default. */
-  readonly orcLogPath: string;
 }
 
 /** A variable that is empty counts as unset, as it does for orc. */
@@ -30,13 +28,12 @@ export function loadConfig(
   env: Readonly<Record<string, string | undefined>>,
 ): Config {
   const vars = Env.parse(env);
-  // The state folder as orc's events.path() finds it, with the home folder from HOME.
+  // The state folder as the factory finds it, with the home folder from HOME.
   const state =
     vars.XDG_STATE_HOME ?? join(vars.HOME ?? homedir(), ".local", "state");
   return {
     apiKey: vars.ANTHROPIC_API_KEY,
     factoryLogPath: join(state, "factory", "events.db"),
-    orcLogPath: join(state, "orc", "events.db"),
   };
 }
 

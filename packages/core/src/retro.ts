@@ -45,7 +45,12 @@ import {
   type ModelRunner,
   type RunnableTool,
 } from "./model.ts";
-import { removePrivateDetail } from "./private-detail.ts";
+import {
+  filterText,
+  isObject,
+  removePrivateDetail,
+  withoutPrivateDetail,
+} from "./private-detail.ts";
 import { promptFor, sha256 } from "./prompt.ts";
 import { ANSWER_TOOL } from "./reply.ts";
 import type { Result } from "./result.ts";
@@ -263,73 +268,36 @@ const AcceptedRow = z.object({
 });
 
 /**
- * `text` through `removePrivateDetail()` with no project names, so names stay (Q1). Every path it replaces
- * holds a `/` and every address an `@`, so text with neither is returned as it is without running it: the
- * filter's path pattern takes time in the square of the longest run without whitespace, and a note of one
- * long word, such as the data cap's test, would otherwise hold up the retro for seconds.
- */
-const withoutPathsOrAddresses = (text: string): string =>
-  /[/@]/.test(text) ? removePrivateDetail(text, []) : text;
-
-/** `value` with every string in it, however deep, passed through `withoutPathsOrAddresses()`. */
-function withoutPrivateDetail(value: unknown): unknown {
-  if (typeof value === "string") return withoutPathsOrAddresses(value);
-  if (Array.isArray(value)) return value.map(withoutPrivateDetail);
-  if (value !== null && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value).map(([k, v]) => [k, withoutPrivateDetail(v)]),
-    );
-  }
-  return value;
-}
-
-/**
  * A friction note of orc's with its paths and email addresses replaced (ADR 0009), done once as the note is read, so
  * what is printed, the data the model receives and a proposal's events all hold the filtered text. Project
- * names stay. When the data is a JSON object only its `noteField` changes; when it is not, the model receives the
+ * names stay (Q1). When the data is a JSON object only its `noteField` changes; when it is not, the model receives the
  * data itself in the note's place, so every string in it is filtered (the whole text when it is not JSON).
  */
 function filterNote(e: LogEvent, { noteField }: RetroTerms): LogEvent {
   if (isObject(e.rawData)) {
     const note = e.data[noteField];
     if (typeof note !== "string") return e;
-    const data = { ...e.data, [noteField]: withoutPathsOrAddresses(note) };
+    const data = { ...e.data, [noteField]: removePrivateDetail(note, []) };
     return { ...e, data, rawData: data };
   }
-  return { ...e, rawData: withoutPrivateDetail(e.rawData) };
+  return { ...e, rawData: withoutPrivateDetail(e.rawData, []) };
 }
 
-/**
- * An event of the factory's with the paths and email addresses in its data replaced (ADR 0015): in every text, however
- * deep, but for the fields its catalogue names as safe, so a field the catalogue does not know is filtered too. When
- * the data is not a JSON object it has no fields, and every string in it is filtered.
- */
-function filterText(e: LogEvent, catalogue: FactoryCatalogue): LogEvent {
-  if (!isObject(e.rawData)) {
-    return { ...e, rawData: withoutPrivateDetail(e.rawData) };
-  }
-  const safe = catalogue.safeFields(e.type);
-  const data = Object.fromEntries(
-    Object.entries(e.rawData).map(([name, value]) => [
-      name,
-      safe.includes(name) ? value : withoutPrivateDetail(value),
-    ]),
-  );
-  return { ...e, data, rawData: data };
+/** An event of the factory's with the paths and email addresses in its text replaced (ADR 0015); project names stay. */
+function filterEvent(e: LogEvent, catalogue: FactoryCatalogue): LogEvent {
+  const rawData = filterText(e.rawData, catalogue.safeFields(e.type), []);
+  return { ...e, data: isObject(rawData) ? rawData : e.data, rawData };
 }
 
 /** A covered delivery's event as the retro uses it, from the moment it is read; one of orc's is as the log holds it. */
 const asRead = (e: LogEvent, catalogue: Catalogue): LogEvent =>
-  catalogue.kind === "factory" ? filterText(e, catalogue) : e;
+  catalogue.kind === "factory" ? filterEvent(e, catalogue) : e;
 
 /** A friction note as the retro uses it, from the moment it is read. */
 const noteAsRead = (e: LogEvent, catalogue: Catalogue): LogEvent =>
   catalogue.kind === "factory"
-    ? filterText(e, catalogue)
+    ? filterEvent(e, catalogue)
     : filterNote(e, catalogue.retro);
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** The event as the model receives it, in the tools' event shape. */
 function toToolEvent(e: LogEvent): ToolEvent {

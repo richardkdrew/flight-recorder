@@ -11,16 +11,16 @@ import {
   type AskOutcome,
   type AskRecord,
 } from "./ask.ts";
+import { chooseCatalogue, type Catalogue } from "./catalogue.ts";
 import type { LimitOverrides } from "./limits.ts";
 import type { LogReader } from "./log.ts";
 import type { ModelRunner } from "./model.ts";
-import { orcCatalogue } from "./orc-catalogue.ts";
-import { sha256 } from "./prompt.ts";
+import { promptFor, sha256 } from "./prompt.ts";
 import type { Result } from "./result.ts";
 import {
   retroWith,
-  type OrcRetroFacts,
   type RetroCause,
+  type RetroFacts,
   type RetroFailure,
   type RetroItem,
   type RetroOutcome,
@@ -42,10 +42,14 @@ export const PREPARED_FORMAT = 1;
 export interface PrepareDeps {
   readonly log: LogReader;
   readonly model: ModelRunner;
-  /** The text of prompts/ask.md. */
+  /** The text of prompts/ask.md, for a data set of orc's events. */
   readonly askPrompt: string;
-  /** The text of prompts/retro.md. */
+  /** The text of prompts/ask-factory.md, for one of the factory's; a runtime that only reads orc's may leave it out. */
+  readonly askFactoryPrompt?: string | undefined;
+  /** The text of prompts/retro.md, for a data set of orc's events. */
   readonly retroPrompt: string;
+  /** The text of prompts/retro-factory.md, for one of the factory's; it may be left out as `askFactoryPrompt` may. */
+  readonly retroFactoryPrompt?: string | undefined;
   readonly clock: () => number;
   readonly signal?: AbortSignal | undefined;
   readonly limits?: LimitOverrides | undefined;
@@ -84,8 +88,14 @@ type Linked<T extends { readonly cites: readonly string[] }> = Omit<
   "cites"
 > & { readonly cites: readonly Citation[] };
 
-/** `retro()`'s outcome on orc's log without its record, each citation linked. */
-export type PreparedRetro = OrcRetroFacts &
+/** The retro's facts as the file holds them, of the same keys whichever catalogue its sections come from. */
+type PreparedFacts = Pick<
+  RetroFacts,
+  "since" | "leftOut" | "changes" | "otherNotes"
+>;
+
+/** `retro()`'s outcome without its record and its catalogue, each citation linked. */
+export type PreparedRetro = PreparedFacts &
   (
     | {
         readonly kind: "retro";
@@ -130,13 +140,13 @@ export type PrepareResult = Result<
 
 /**
  * Each id in ?1 with the event its link points at: the event of that id, or else the earliest event of the
- * delivery of that id, by time and then `seq`; null for neither.
+ * delivery the catalogue calls that, by time and then `seq`; null for neither.
  */
-const ANCHORS_SQL = `
+const anchorsSql = ({ events }: Catalogue): string => `
 SELECT c.value AS id,
        COALESCE(
-         (SELECT e.id FROM events AS e WHERE e.id = c.value),
-         (SELECT e.id FROM events AS e
+         (SELECT e.id FROM ${events} AS e WHERE e.id = c.value),
+         (SELECT e.id FROM ${events} AS e
            WHERE e.delivery = c.value
            ORDER BY julianday(e.time), e.seq
            LIMIT 1)) AS event
@@ -172,22 +182,37 @@ async function withOneRetry<T, F extends { readonly kind: string }>(
 
 /**
  * Answers every suggested question in turn, then runs the retro, stopping at the first failure; a step that is
- * withheld or whose reply is not in the expected form is tried once more first.
+ * withheld or whose reply is not in the expected form is tried once more first. The data set chooses the catalogue it is
+ * read with, and so the prompts (ADR 0016).
  */
 export async function prepareAnswers(
   deps: PrepareDeps,
   dataSet: PreparedDataSet,
 ): Promise<PrepareResult> {
+  const catalogue = await chooseCatalogue(deps.log);
+  // Both before the first request, so a caller that left the factory's out spends nothing.
+  const askPrompt = promptFor(
+    catalogue,
+    deps.askPrompt,
+    deps.askFactoryPrompt,
+    "askFactoryPrompt",
+  );
+  const retroPrompt = promptFor(
+    catalogue,
+    deps.retroPrompt,
+    deps.retroFactoryPrompt,
+    "retroFactoryPrompt",
+  );
   const records: (AskRecord | RetroRecord)[] = [];
   const outcomes: { question: string; outcome: AskOutcome }[] = [];
   for (const question of SUGGESTED_QUESTIONS) {
     const result = await withOneRetry(
       () =>
-        // The published data set is orc's history, so its catalogue is known (ADR 0013).
-        askWith(orcCatalogue, question, {
+        askWith(catalogue, question, {
           log: deps.log,
           model: deps.model,
           prompt: deps.askPrompt,
+          factoryPrompt: deps.askFactoryPrompt,
           clock: deps.clock,
           signal: deps.signal,
           limits: deps.limits,
@@ -213,10 +238,11 @@ export async function prepareAnswers(
   // `retroWith()` asks once more itself (ADR 0011), as for `flight retro` and `flight propose`, so the retro is
   // not wrapped in `withOneRetry()` here and is never tried more than twice (AC81); a failed first attempt's
   // record goes before the retry's.
-  const retroRun = await retroWith(orcCatalogue, {
+  const retroRun = await retroWith(catalogue, {
     log: deps.log,
     model: deps.model,
     prompt: deps.retroPrompt,
+    factoryPrompt: deps.retroFactoryPrompt,
     clock: deps.clock,
     signal: deps.signal,
     limits: deps.limits,
@@ -246,15 +272,15 @@ export async function prepareAnswers(
         )
       : []),
   ];
-  const link = await linker(deps.log, cited);
+  const link = await linker(deps.log, catalogue, cited);
 
   const prepared: Prepared = {
     format: PREPARED_FORMAT,
     dataSet: { events: dataSet.events, sha256: dataSet.sha256 },
     model: MODEL,
     prompts: {
-      ask: await sha256(deps.askPrompt),
-      retro: await sha256(deps.retroPrompt),
+      ask: await sha256(askPrompt),
+      retro: await sha256(retroPrompt),
     },
     answers: outcomes.map(({ question, outcome }): PreparedAnswer =>
       outcome.kind === "answer"
@@ -274,13 +300,14 @@ export async function prepareAnswers(
 /** Looks up every cited id's anchor with one query, and gives a function from an id to its citation. */
 async function linker(
   log: LogReader,
+  catalogue: Catalogue,
   ids: readonly string[],
 ): Promise<(id: string) => Citation> {
   const unique = [...new Set(ids)];
   const rows =
     unique.length === 0
       ? []
-      : await log.all(ANCHORS_SQL, [JSON.stringify(unique)]);
+      : await log.all(anchorsSql(catalogue), [JSON.stringify(unique)]);
   const anchors = new Map<string, string>();
   for (const row of rows) {
     const { id, event } = AnchorRow.parse(row);
@@ -296,15 +323,12 @@ async function linker(
   };
 }
 
-/** The retro's outcome as the file holds it: without its record, every citation linked. */
+/** The retro's outcome as the file holds it: without its record and its catalogue, every citation linked. */
 function preparedRetro(
   outcome: RetroOutcome,
   link: (id: string) => Citation,
 ): PreparedRetro {
-  if (outcome.catalogue === "factory") {
-    throw new Error("the prepared retro is read with orc's catalogue only");
-  }
-  const facts: OrcRetroFacts = {
+  const facts: PreparedFacts = {
     since: outcome.since,
     leftOut: outcome.leftOut,
     changes: outcome.changes,

@@ -74,9 +74,12 @@ Run it again for a new draft.
 
 ## On a factory's own log
 
-With no `--log`, `flight ask`, `flight retro` and `flight propose` read the factory's own log, `$XDG_STATE_HOME/factory/events.db`, which is `~/.local/state/factory/events.db` unless you set `XDG_STATE_HOME`.
-`flight export` reads the log of orc, the factory before it, `$XDG_STATE_HOME/orc/events.db`.
+With no `--log`, `flight ask`, `flight retro`, `flight propose` and `flight export` read the factory's own log, `$XDG_STATE_HOME/factory/events.db`, which is `~/.local/state/factory/events.db` unless you set `XDG_STATE_HOME`.
+Give `--log` the path of another log, such as one kept by orc, the factory before it.
 Each opens its log read-only.
+
+`flight export <file>` writes this project's own events to a file for the public site, with paths, email addresses and other projects' names replaced.
+The factory's log names each pull request itself, so only an export of orc's log needs `gh`.
 
 On the factory's log, a retro covers outcomes rather than accepted changes: the last 5 you made Complete, or, with `--since`, those made Complete since that day.
 An outcome you reopened is left out until you make it Complete again.

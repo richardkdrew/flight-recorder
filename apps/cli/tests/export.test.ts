@@ -1,5 +1,5 @@
-// The curated export (ADR 0008): the filter that removes private detail from a note, what `exportEvents`
-// selects and links, and what `flight export` runs, prints and writes.
+// The curated export (ADR 0008, ADR 0016): the filter that removes private detail from a text, what `exportEvents`
+// selects and links on orc's log and on the factory's, and what `flight export` runs, prints and writes.
 
 import {
   copyFileSync,
@@ -32,6 +32,7 @@ import type { DataSetEvent } from "../src/seed.ts";
 import { openLog } from "../src/sqlite-log.ts";
 import {
   event,
+  factoryEvent as at,
   hex32,
   IS_ROOT,
   makeLog,
@@ -183,6 +184,13 @@ describe("removePrivateDetail", () => {
     );
   });
 
+  test("a long word takes no time when it holds no path and no address, and names in it are still replaced", () => {
+    const long = "x".repeat(200_000);
+    expect(removePrivateDetail(`${long} tide`, ["tide"])).toBe(
+      `${long} [project]`,
+    );
+  });
+
   test("with no project names, only paths and addresses are replaced", () => {
     expect(removePrivateDetail("x ~/a y@z.io", [])).toBe(
       "x [path] [email address]",
@@ -190,7 +198,7 @@ describe("removePrivateDetail", () => {
   });
 });
 
-describe("exportEvents", () => {
+describe("exportEvents on orc's log", () => {
   test("exports only flight-recorder's events, in seq order, with sorted keys and the project's name", async () => {
     const { result } = await exportOf(EVENTS);
     expect(result.ok).toBe(true);
@@ -217,8 +225,7 @@ describe("exportEvents", () => {
     expect(result.value).toMatchObject({
       events: 5,
       deliveries: 2,
-      notes: 3,
-      notesChanged: 1,
+      filtered: { what: "friction notes", count: 3, changed: 1 },
     });
   });
 
@@ -276,6 +283,97 @@ describe("exportEvents", () => {
       error: { kind: "bad_data", id: hex32("b1") },
     });
     expect(reads).toBe(0);
+  });
+});
+
+describe("exportEvents on the factory's log", () => {
+  const PROJECT = { project: "flight-recorder" };
+  const factoryLines = async (events: readonly DataSetEvent[]) => {
+    const { result, reads } = await exportOf(events);
+    if (!result.ok) throw new Error(result.error.kind);
+    expect(reads).toBe(0);
+    return { ...result.value, lines: parsedLines(result.value.lines) };
+  };
+
+  test("counts every event the filter read and those it changed, a note whose issue it left out among them", async () => {
+    const exported = await factoryLines([
+      at("a1", "09:00", "task.pushed.v2", { pr: 7 }, PROJECT),
+      at("a2", "09:10", "decision.made.v2", { reason: "see ~/a" }, PROJECT),
+      at(
+        "a3",
+        "09:20",
+        "friction.noted.v1",
+        { title: "slow", issue: "https://github.com/x/y/issues/1" },
+        { ...PROJECT, change: null, delivery: null },
+      ),
+      at("a4", "09:30", "task.created.v1", { issue: 7 }, PROJECT),
+      at("b1", "09:40", "decision.made.v2", { reason: "theirs" }),
+    ]);
+    expect(exported).toMatchObject({
+      events: 4,
+      deliveries: 1,
+      filtered: { what: "events", count: 4, changed: 2 },
+      unlinked: 1,
+    });
+    expect(exported.lines.map((l) => l["data"])).toEqual([
+      { pr: 7 },
+      { reason: "see [path]" },
+      { title: "slow" },
+      { issue: 7 },
+    ]);
+    expect(exported.lines[0]?.["delivery"]).toBe("001-x");
+  });
+
+  test("a pr that is not a whole number above 0 names no pull request, and hides none", async () => {
+    const named = (id: string, change: string, pr: unknown): DataSetEvent =>
+      at(id, "09:00", "task.pushed.v2", { pr }, { ...PROJECT, change });
+    const { lines } = await factoryLines([
+      named("a1", "7", null),
+      named("a2", "7", 50),
+      named("a3", "8", "51"),
+      named("a4", "9", 0),
+    ]);
+    const fifty = "https://github.com/richardkdrew/flight-recorder/pull/50";
+    expect(lines.map((l) => l["pull_request"])).toEqual([
+      fifty,
+      fifty,
+      null,
+      null,
+    ]);
+  });
+
+  test("a third event naming one of a task's two pull requests again does not choose it", async () => {
+    const { lines } = await factoryLines(
+      [50, 51, 50].map((pr, i) =>
+        at(`a${String(i)}`, "09:00", "task.pushed.v2", { pr }, PROJECT),
+      ),
+    );
+    expect(lines.map((l) => l["pull_request"])).toEqual([null, null, null]);
+  });
+
+  test("data that is a JSON list has every string in it filtered", async () => {
+    const path = makeLog([at("a1", "09:00", "decision.made.v2", {}, PROJECT)]);
+    const db = new DatabaseSync(path);
+    db.prepare("UPDATE events SET data = ?").run('["~/a", {"by": "a@b.co"}]');
+    db.close();
+    const opened = openLog(path);
+    if (!opened.ok) throw new Error("could not open the test log");
+    const result = await exportEvents(opened.value.reader, () =>
+      Promise.reject(new Error("the pull requests are in the log")),
+    );
+    opened.value.close();
+    if (!result.ok) throw new Error(result.error.kind);
+    expect(parsedLines(result.value.lines)[0]?.["data"]).toEqual([
+      "[path]",
+      { by: "[email address]" },
+    ]);
+  });
+
+  test("a log with only types the factory no longer writes has nothing to export", async () => {
+    const { result } = await exportOf([
+      at("a1", "09:00", "task.pushed.v1", { pr: "7" }, PROJECT),
+    ]);
+    expect(result).toEqual({ ok: false, error: { kind: "empty" } });
   });
 });
 
@@ -363,6 +461,31 @@ describe("flight export", () => {
     );
     expect(readdirSync(dir)).toEqual(["events.jsonl"]);
     expect(readFileSync(out, "utf8").split("\n")).toHaveLength(6);
+  });
+
+  test("of the factory's log runs no gh, and says how many events it removed private detail from", async () => {
+    const out = join(tempDir(), "events.jsonl");
+    const log = makeLog([
+      at(
+        "a1",
+        "09:00",
+        "decision.made.v2",
+        { reason: "see ~/a" },
+        { project: "flight-recorder" },
+      ),
+    ]);
+    const run = await flightExport(["export", out, "--log", log]);
+    expect(run.code).toBe(0);
+    expect(run.calls).toEqual([]);
+    expect(run.stdout).toBe(
+      [
+        `wrote 1 events from 1 deliveries of flight-recorder to ${out}`,
+        "removed private detail from 1 of 1 events",
+        "no pull request for 1 events",
+        "nothing is committed: read it, then commit it yourself",
+        "",
+      ].join("\n"),
+    );
   });
 
   test.each([
@@ -482,7 +605,7 @@ describe("flight export", () => {
 
   test("the default log is refused too when no --log is given", async () => {
     const state = join(tempDir(), "state");
-    const log = join(state, "orc", "events.db");
+    const log = join(state, "factory", "events.db");
     mkdirSync(dirname(log), { recursive: true });
     copyFileSync(makeLog(EVENTS), log);
     const before = readFileSync(log);

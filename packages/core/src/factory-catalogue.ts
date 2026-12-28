@@ -1,6 +1,8 @@
 // The factory's catalogue (ADR 0013): the event types docs/events.md of richardkdrew/agentic-software-factory-v3
 // lists as written. A delivery is one project's outcome, `<project>/<outcome>`, and its changes are its tasks.
 
+import * as z from "zod";
+
 import type { Decider, FactoryCatalogue } from "./catalogue.ts";
 import { field, type LogEvent } from "./delivery-events.ts";
 import { dataFieldSql, PROJECT_NAME_SQL } from "./log.ts";
@@ -12,15 +14,17 @@ const TASK_STOPPED = "factory.task.stopped.v1";
 const DECISION_MADE = "factory.decision.made.v2";
 const STATUS_CHANGED = "factory.outcome.status_changed.v1";
 const FRICTION_NOTED = "factory.friction.noted.v1";
+const TASK_MERGED = "factory.task.merged.v2";
+const TASK_PUSHED = "factory.task.pushed.v2";
 
 /** The factory's repository, where a proposal from its log is opened. */
 export const FACTORY_REPO = "richardkdrew/agentic-software-factory-v3";
 
 /**
  * The types the factory writes, each with its safe fields: those that hold text whose values or form the factory
- * fixes, which are ids, hashes and fixed values. A retro filters the text of every field not named here (ADR 0015), so
- * a field belongs here only when no one can write their own words in it; numbers and true or false hold no text and
- * need no naming. Every other type in the log, whether it is no longer written, orc's or one this list has not learnt,
+ * fixes, which are ids, hashes and fixed values. A retro and the export filter the text of every field not named here
+ * (ADR 0015, ADR 0016), so a field belongs here only when no one can write their own words in it; numbers and true or
+ * false hold no text and need no naming. Every other type in the log, whether it is no longer written, orc's or one this list has not learnt,
  * is left out of everything the tools return.
  */
 const SAFE_FIELDS_OF: Readonly<Record<string, readonly string[]>> = {
@@ -35,10 +39,18 @@ const SAFE_FIELDS_OF: Readonly<Record<string, readonly string[]>> = {
   [REVIEW_RECORDED]: ["session", "commit", "verdict", "harness"],
   "factory.session.started.v1": ["session", "harness", "brief"],
   "factory.task.created.v1": ["session", "by"],
-  "factory.task.merged.v2": ["session", "commit", "by"],
-  "factory.task.pushed.v2": ["session", "commit", "role"],
+  [TASK_MERGED]: ["session", "commit", "by"],
+  [TASK_PUSHED]: ["session", "commit", "role"],
   [TASK_STOPPED]: ["session", "commit", "reason", "kinds", "whose"],
   "factory.tests.frozen.v2": ["session", "commit", "tree", "by"],
+};
+
+/**
+ * The fields the export leaves out, by type (ADR 0016): a friction note's `issue` is an address in the factory's
+ * private repository, which filtered would be a broken link and whole one that no visitor can open.
+ */
+const NEVER_PUBLISHED_OF: Readonly<Record<string, readonly string[]>> = {
+  [FRICTION_NOTED]: ["issue"],
 };
 
 const WRITTEN_TYPES: readonly string[] = Object.keys(SAFE_FIELDS_OF);
@@ -50,6 +62,14 @@ SELECT seq, id, time, type, project, change,
        source, data
   FROM events
  WHERE type IN (${WRITTEN_TYPES.map((type) => `'${type}'`).join(", ")}))`;
+
+const PullRequestData = z.object({ pr: z.number().int().positive() });
+
+function pullRequestOf(type: string, data: unknown): number | null {
+  if (type !== TASK_PUSHED && type !== TASK_MERGED) return null;
+  const parsed = PullRequestData.safeParse(data);
+  return parsed.success ? parsed.data.pr : null;
+}
 
 const isReview = (e: LogEvent): boolean => e.type === REVIEW_RECORDED;
 
@@ -141,6 +161,8 @@ export const factoryCatalogue: FactoryCatalogue = {
   },
   repository: FACTORY_REPO,
   safeFields: (type) => SAFE_FIELDS_OF[type] ?? [],
+  neverPublished: (type) => NEVER_PUBLISHED_OF[type] ?? [],
+  pullRequestOf,
   isBuildAttempt: (e) =>
     e.type === AGENT_FINISHED && e.data["role"] === "builder",
   whatHappened,

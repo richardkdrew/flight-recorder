@@ -16,7 +16,7 @@ Pitch: the factory built the thing that critiques the factory.
 
 The factory keeps one SQLite file, `$XDG_STATE_HOME/factory/events.db` (by default `~/.local/state/factory/events.db`), for every project it builds.
 orc, the factory before it, kept its own at `$XDG_STATE_HOME/orc/events.db`, which no longer grows.
-With no `--log`, `flight ask`, `flight retro` and `flight propose` read the factory's log, and `flight export` reads orc's.
+With no `--log`, `flight ask`, `flight retro`, `flight propose` and `flight export` read the factory's log; orc's is read only through `--log`.
 The core counts each with its own catalogue; the events described here are orc's, and the factory's are under "The two catalogues".
 orc's log has one table, and rows are only ever added:
 
@@ -64,9 +64,10 @@ The core reads both, each through its own catalogue (ADR 0013):
 
 - **A catalogue says what an event is:** a build attempt, a review, a stop or a decision, how a delivery is named, and how the tools describe the log to the model.
   `orc-catalogue.ts` and `factory-catalogue.ts` are the only files of the core that name an event type, which a unit test checks (`apps/cli/tests/factory-log.test.ts`).
-- **The log chooses:** `flight ask`, `flight retro` and `flight propose` each ask once, before any request, whether the log holds an event whose type starts `factory.`, and read it with the factory's catalogue if so, with orc's otherwise.
-  `flight prepare` always uses orc's, since the published data set is orc's history.
+- **The log chooses:** `flight ask`, `flight retro`, `flight propose` and `flight export` each ask once, before any request, whether the log holds an event whose type starts `factory.`, and read it with the factory's catalogue if so, with orc's otherwise.
+  `flight prepare` asks the same of the data set it is given (ADR 0016).
 - **orc's catalogue is deprecated:** it gets no new count, field or tool, and what it gives stays as it is, byte for byte.
+  It is kept until the site's own outcome settles whether the site keeps orc's history (ADR 0016).
 - **On the factory's log** every tool and the citation check read only the types the factory still writes; retired types and orc's are as if they were not there.
   A delivery is one project's outcome, named `<project>/<outcome>`, such as `flight-recorder/001-a-plain-error`, the name the tools take and return and an answer cites; its changes are its tasks, by issue number; an eval's events belong to none.
 - **Its facts** are build attempts (builder runs), reviews with their findings, stops with who allowed each, the Owner's and the Chief's decisions, and the waits on the Owner, each with its event ids (`factory-facts.ts`).
@@ -121,7 +122,7 @@ It is a real agent, not a fixed prompt: for each question the model chooses whic
   It reaches data only through a small interface for read-only queries, so it never knows whether the data is a local SQLite file or D1, and the model only through a tool runner the runtime passes in.
   The queries are the core's own fixed SQL, which runs on SQLite and on D1 alike.
   `make pack-core`, run on a release's tagged commit, packs the core, built to JavaScript with `tsc` and with its prompts, as `dist/core/flight-core-<version>.tgz`, named after the tag, and orc's release attaches that tarball to the GitHub release, once its factory change for a project's release files is in, with no step by hand; the site installs it from the release's download URL, checked by its lockfile, and that is the only way the core leaves this repository (ADR 0012).
-- **`apps/cli`:** the `flight` command (`flight ask`, `flight retro`, `flight propose`, `flight seed`, `flight export`, `flight prepare`), over a read-only `node:sqlite` connection (ADR 0002) and the Anthropic SDK's tool runner; `flight propose` opens its issue, and `flight export` reads Flight Recorder's pull requests, through the owner's `gh` login.
+- **`apps/cli`:** the `flight` command (`flight ask`, `flight retro`, `flight propose`, `flight seed`, `flight export`, `flight prepare`), over a read-only `node:sqlite` connection (ADR 0002) and the Anthropic SDK's tool runner; `flight propose` opens its issue, and `flight export` of a log of orc's reads Flight Recorder's pull requests, through the owner's `gh` login; an export of the factory's log needs neither `gh` nor the network.
   `flight prepare` reads a published data set file into an in-memory database instead of the log (ADR 0010).
   The model commands use `ANTHROPIC_API_KEY` when it is set; otherwise the client is built with no credential, and the SDK finds the Anthropic CLI's sign-in (`ant auth login`) on its own, under `$ANTHROPIC_CONFIG_DIR` or `~/.config/anthropic`. This is the one place the environment is read outside `config.ts`, by the SDK and not by our code.
 - **`data/synthetic/events.jsonl`:** the synthetic data set, one event per line in the format of orc's own export; `flight seed <file>` writes it into a new log, and the tests and the README's first steps use it.
@@ -151,8 +152,9 @@ The repository follows the owner's `AGENT-APPS.md` and `TYPESCRIPT.md` standards
 - **Versions are compared, not guessed.** Every event names the factory version that produced it, and that is how Flight Recorder measures whether a factory change helped.
 - **Private stays private.** The live log names folders on the owner's Mac and holds free-text notes, so the live log is never published, and only what a question needs goes to the model provider (ADR 0003).
   Tool results and a retro's data give each project as the last segment of its folder path, never the full path.
-  A retro passes the log's free text through the export's filter, once, as it reads each event, so paths and email addresses are replaced by markers both in what it prints and in what it sends the model, and a proposal receives the same text.
+  A retro passes the log's free text through one filter (`private-detail.ts`), once, as it reads each event, so paths and email addresses are replaced by markers both in what it prints and in what it sends the model, and a proposal receives the same text.
   On orc's log that is the friction note (ADR 0009); on the factory's it is every text value in an event's data, however deep, except the fields `factory-catalogue.ts` names as safe because the factory fixes their values or form, such as ids, hashes, a role or a verdict, so a text field the catalogue does not know yet is filtered too (ADR 0015).
+  `flight export` passes the factory's events through the same filter with the same safe fields, and gives it the name of every other project in the log as well, which a retro keeps (ADR 0016).
   `flight ask`'s tools return an event's data as the log holds it.
   Only the published data set reaches the site or this repository.
 - **Spending is capped in code.** Every model call has a timeout and an output cap; from the live-questions change on, the core asks the runtime's spending ledger before each call, and the site's ledger holds the daily cap.
@@ -171,22 +173,23 @@ The repository follows the owner's `AGENT-APPS.md` and `TYPESCRIPT.md` standards
 ## The published data set
 
 The synthetic data set is shaped exactly like the real log, with made-up project names; it stays, for the tests and for trying Flight Recorder without a factory.
-The published data set is a curated export of Flight Recorder's own deliveries, written by `flight export <file>` (ADR 0008):
+The published data set is a curated export of Flight Recorder's own deliveries, written by `flight export <file>` from the factory's log, or from orc's through `--log` (ADR 0008, ADR 0016):
 
-- only events whose project is Flight Recorder itself, in the synthetic set's format plus one key, `pull_request`;
-- the project column becomes the project's name, `flight-recorder`, and in each friction note any path, email address or other project's name is replaced by a marker, through the same filter a proposal passes (ADR 0007);
-- every other field is kept as the log holds it, including each agent run's token counts and `cost_usd`, which is the harness's estimate at API prices, not money spent, since the factory runs on subscriptions;
+- only events whose project is Flight Recorder itself and whose type the log's catalogue reads, in the synthetic set's format plus one key, `pull_request`;
+- the project column becomes the project's name, `flight-recorder`, and any path, email address or other project's name is replaced by a marker, through the same patterns a proposal is checked with (ADR 0007): on the factory's log in every text value of an event's data but the catalogue's safe fields, and on orc's in each friction note;
+- the fields the factory's catalogue names as never published are left out, today only a friction note's `issue`, an address in the factory's private repository;
+- every other field is kept as the log holds it, including each agent run's token counts and, on orc's log, `cost_usd`, which is the harness's estimate at API prices, not money spent, since the factory runs on subscriptions;
 - the owner reads and approves each export before committing it; the command never commits.
 
-Each event links to the pull request it came from, found by its change's branch name, so a visitor can go from an answer to the real spec, findings and decisions behind it.
+Each event links to the pull request it came from, which the factory's log names in its task's pushed and merged events, and which on orc's log is found by its change's branch name, so a visitor can go from an answer to the real spec, findings and decisions behind it.
 
 ## The prepared answers
 
 `flight prepare <data set> <file>` works out the site's suggested answers and its retro once, from a published data set file, never the live log (ADR 0010):
 
-- it loads the file into an in-memory SQLite database and runs the same `ask()` and `retro()` as the CLI, so every answer passes the same citation check;
+- it loads the file, orc's events or the factory's, into an in-memory SQLite database and runs the same `ask()` and `retro()` as the CLI, so every answer passes the same citation check;
 - it writes one JSON file: each suggested question's answer or "not enough data yet", the retro's facts, causes and what went well, the model and prompt hashes, and the SHA-256 of the data set it came from;
-- every citation carries the timeline anchor of the event it points at, `/timeline/#<event id>`, a delivery id taking its earliest event;
+- every citation carries the timeline anchor of the event it points at, `/timeline/#<event id>`, a delivery taking its earliest event;
 - a question or the retro that is withheld by the citation check, or whose reply is not in the expected form, is sent once more, unchanged;
 - any question or retro that still ends otherwise writes nothing, and the owner reads the file before copying it to the site's repository; the command never publishes.
 

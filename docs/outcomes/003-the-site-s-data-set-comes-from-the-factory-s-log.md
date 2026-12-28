@@ -26,6 +26,9 @@ Not doing: the site's own changes, in `richardkdrew/flight-recorder-site`, which
 
 ## Tasks
 
+- [x] #53 flight export writes the published data set from the factory's log (criteria 003.1, 003.2, 003.3, 003.4, 003.5, 003.7, 003.8, 003.9)
+- [ ] #54 flight prepare reads a data set through the catalogue it chooses (criteria 003.6, 003.7, 003.9)
+
 ## Key decisions
 
 - The export reads the factory's log by default and orc's only through --log, with orc's catalogue kept until a later outcome removes it.
@@ -34,3 +37,4 @@ Not doing: the site's own changes, in `richardkdrew/flight-recorder-site`, which
 - On the factory's log, an event's pull request comes from the pr the log records for its task, not from gh.
 - The site moves to the factory's data set in its own outcome after this one, which also settles whether it keeps orc's history beside the factory's.
 - Removing orc's catalogue is not planned until the site's outcome settles whether the site keeps orc's history, since the site's stories come from it.
+- The seven tests of 002-default-log.test.ts that pinned orc's log as the export's default are removed: 003.1's tests in 003-export-factory-log.test.ts replace each, and 003.7 covers orc's log through --log.

@@ -1,0 +1,44 @@
+{
+  "flight export --log on orc's log, whose flight-recorder events hold private text in and out of notes": {
+    "the exported file": "3180f8275cecdd915b46979ddeec13426aa1dbbc26712db4c76f831e40178910",
+    "the gh commands": "8caca9967c0d1ce5c726f4ae5199ae2443e6906ee754e668ab46ca96ef91056b",
+    "stdout": "fb4656969e5ac9f2aca117c8a390a4f573d44cb0f9e8bc8dd02d8cd4ca04d30f",
+    "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "flight prepare on the data set exported from orc's log": {
+    "the requests, whole": "e31fad03cd15339418f572261b48af0c6e7c1a768c3067b58471ef72bda78ff2",
+    "the requests' instructions": "b50f94832d2150eb27156e57278a9791be5b820498bd3b7f5ab4069075b83763",
+    "the requests' tools": "13d1a3b9d39ec2e22fa68ecadcdae8c0641e50773ef6c3a681136f092a7d0bf5",
+    "the gh commands": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "the prepared file": "9098fd783ff29abea546e0af97095f5bf87ec6331450b53d21159aecc540382f",
+    "stdout": "a232a3a94d2c7541254a612c8c1506d2d7b4ca0fab87e475524f97b7faa2d7db"
+  },
+  "flight retro on a factory log whose known fields hold private text": {
+    "the requests, whole": "639e188a6c89ad05b4fa80c498e0f0bb4382bb7474473d876aeb18d3895a52e8",
+    "the requests' instructions": "f83cbb7b36f0d6803b8c80518d1ab86e9388bf8d0f298fb28a86964365a4d1d7",
+    "the requests' tools": "3387f54920f491d9be1504b8a405ac7a4bc63e2cb15119ad1719a0535e2e045d",
+    "stdout": "7ad4b2f1d05f13f6ee76862fa7196770f146b4f35d55006a15d79f295df613e3",
+    "the gh commands": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "flight propose on a factory log whose known fields hold private text": {
+    "the requests, whole": "1aace81ef41331e17d37db67a44f567ccf445f0b1cc0a91078b22339da649eec",
+    "the requests' instructions": "29e4ac0b2b645e73d490ad9a5e7dd9548bb7a5771c0086dedd63215795a18e90",
+    "the requests' tools": "4fb8e805f44c37469f64b10e5a25c1a781680b5848bc286085667072f49e2e33",
+    "stdout": "8d1570c4179ce7dcb357153eabccf275ac4b63111ad0263040fb574164d85c09",
+    "the gh commands": "9bf4acb4838de5b9b7336a61a899b877531545210d793fa3339898f9830c4014"
+  },
+  "flight retro on a factory log whose unknown fields hold private text": {
+    "the requests, whole": "dd61d4ea7b3e2416bf31ea9fa4b3e84623bfe1392d5349bf9292439561946e80",
+    "the requests' instructions": "f83cbb7b36f0d6803b8c80518d1ab86e9388bf8d0f298fb28a86964365a4d1d7",
+    "the requests' tools": "3387f54920f491d9be1504b8a405ac7a4bc63e2cb15119ad1719a0535e2e045d",
+    "stdout": "882b4e67cd5483bfd29b7947e745d9a0b9d2c1e6b9d42199342d88a0a945529b",
+    "the gh commands": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "flight propose on a factory log whose unknown fields hold private text": {
+    "the requests, whole": "a1b892f6adfa344f045ac659347525eb6ce3aa473de3b506edb10a73404753f7",
+    "the requests' instructions": "29e4ac0b2b645e73d490ad9a5e7dd9548bb7a5771c0086dedd63215795a18e90",
+    "the requests' tools": "4fb8e805f44c37469f64b10e5a25c1a781680b5848bc286085667072f49e2e33",
+    "stdout": "71875fe096d18869e014a0fc0d44fe7e6fb3ab6a85021ce0577115b2c9e80f85",
+    "the gh commands": "87616039c60da958e58c7c7d87ddbf6d58dd29767116c97db500bb7141cfdaac"
+  }
+}

@@ -1,5 +1,5 @@
-// orc's catalogue (ADR 0013). It is deprecated: it reads orc's history, such as the published data set and the logs
-// `flight seed` writes, and gets no new features.
+// orc's catalogue (ADR 0013). It is deprecated: it reads orc's history, such as the site's data set of it and the
+// logs `flight seed` writes, and gets no new features.
 
 import type { OrcCatalogue } from "./catalogue.ts";
 import { field, type LogEvent } from "./delivery-events.ts";

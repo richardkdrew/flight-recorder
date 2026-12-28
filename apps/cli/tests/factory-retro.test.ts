@@ -1,6 +1,7 @@
 // `flight retro` and `flight propose` on the factory's own log (ADR 0013): which outcomes odd status changes cover, how
 // a section is printed, and what a proposal may not name. The acceptance tests of outcome 002 hold the ordinary cases.
 
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, test } from "vitest";
@@ -14,6 +15,8 @@ import {
   RETRO_FACTORY_PROMPT_URL,
   SUGGESTED_QUESTIONS,
   type LogReader,
+  type PrepareDeps,
+  type PrepareResult,
 } from "@flight/core";
 
 import type { DataSetEvent } from "../src/seed.ts";
@@ -34,6 +37,9 @@ const BETA = "/Users/someone/Clients/beta-site";
 const RETRO_PROMPT = readFileSync(RETRO_FACTORY_PROMPT_URL, "utf8");
 const PROPOSE_PROMPT = readFileSync(PROPOSE_FACTORY_PROMPT_URL, "utf8");
 const NOTHING = finalReply({ kind: "not_enough_data", needs: "a test" });
+
+const sha256 = (text: string): string =>
+  createHash("sha256").update(text).digest("hex");
 
 const status = (
   id: string,
@@ -457,28 +463,65 @@ describe("the catalogue", () => {
     expect(requests).toBe(0);
   });
 
-  test("prepareAnswers() reads its retro with orc's, whatever the data set holds", async () => {
-    const model = replay(SUGGESTED_QUESTIONS.map(() => NOTHING));
-    const accepted = event("d1", {
-      type: "orc.owner.decided.v1",
-      change: "an-orc-change",
-      delivery: hex32("dd"),
-      data: { decision: "accepted" },
+  describe("prepareAnswers()", () => {
+    const prepareOn = (
+      events: readonly DataSetEvent[],
+      sent: ReturnType<typeof replay>,
+      factorys: Partial<PrepareDeps> = {},
+    ): Promise<PrepareResult> =>
+      withLog(events, (log) =>
+        prepareAnswers(
+          {
+            log,
+            model: anthropicRunner(API_KEY, sent.fetch),
+            askPrompt: "orc's ask",
+            retroPrompt: "orc's retro",
+            clock: () => 0,
+            ...factorys,
+          },
+          { events: events.length, sha256: "0".repeat(64) },
+        ),
+      );
+
+    test("reads a data set of the factory's with its catalogue and prompts, though it holds an event of orc's", async () => {
+      const accepted = event("d1", {
+        type: "orc.owner.decided.v1",
+        change: "an-orc-change",
+        delivery: hex32("dd"),
+        data: { decision: "accepted" },
+      });
+      const model = replay([...SUGGESTED_QUESTIONS.map(() => NOTHING), CAUSES]);
+      const result = await prepareOn([...TWO, accepted], model, {
+        askFactoryPrompt: "the factory's ask",
+        retroFactoryPrompt: "the factory's retro",
+      });
+      if (!result.ok) throw new Error(result.error.failure.kind);
+      const { prompts, retro: made } = result.value.prepared;
+      expect(model.sent.map((s) => s.body["system"])).toEqual([
+        ...SUGGESTED_QUESTIONS.map(() => "the factory's ask"),
+        "the factory's retro",
+      ]);
+      expect(prompts).toEqual({
+        ask: sha256("the factory's ask"),
+        retro: sha256("the factory's retro"),
+      });
+      expect(made.changes.map((c) => c.delivery)).toEqual([
+        "alpha-shop/001-x",
+        "beta-site/001-x",
+      ]);
+      expect(made).not.toHaveProperty("catalogue");
     });
-    const result = await withLog([...TWO, accepted], (log) =>
-      prepareAnswers(
-        {
-          log,
-          model: anthropicRunner(API_KEY, model.fetch),
-          askPrompt: "ask",
-          retroPrompt: "retro",
-          clock: () => 0,
-        },
-        { events: 5, sha256: "0".repeat(64) },
-      ),
+
+    test.each([
+      ["askFactoryPrompt", { retroFactoryPrompt: "the factory's" }],
+      ["retroFactoryPrompt", { askFactoryPrompt: "the factory's" }],
+    ])(
+      "refuses the factory's data set before any request when %s is left out",
+      async (name, factorys) => {
+        const model = replay([]);
+        await expect(prepareOn(TWO, model, factorys)).rejects.toThrow(name);
+        expect(model.sent).toHaveLength(0);
+      },
     );
-    if (!result.ok) throw new Error(result.error.failure.kind);
-    const { changes } = result.value.prepared.retro;
-    expect(changes.map((c) => c.change)).toEqual(["an-orc-change"]);
   });
 });

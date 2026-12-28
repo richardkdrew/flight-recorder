@@ -1,6 +1,7 @@
 // The filter on what Flight Recorder may publish (ADR 0007, ADR 0008): the proposal's check, which finds a
 // covered change's name, a project's last path segment, a filesystem path or an email address in its text,
-// and the export's removal, which replaces paths, addresses and other projects' names in a friction note.
+// and the removal, which replaces paths, addresses and the project names given in an event's text. The retro and the
+// export both read events through the removal (ADR 0009, ADR 0015, ADR 0016), so there is one filter, never a copy.
 // Both use the same patterns, so what is published passes the very check a proposal does.
 
 /** The private detail found in a proposal's text: only a change's or project's own name is kept. */
@@ -63,7 +64,7 @@ export function findPrivateDetail(
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// The removal (AC37).
+// The removal (AC37), from one text and from an event's data.
 
 /**
  * Each whole path `PATH` finds: one that starts with `/`, `~/` or `./` (after the start or an opening
@@ -120,15 +121,23 @@ function replaceInText(
  * only at the note's own text, never in a marker an earlier step inserted, so a project named `path` leaves
  * `[path]` as it is. After it, `findPrivateDetail([result], [], projectNames)` finds nothing, unless a
  * project's name is a word of a marker (`path`, `email`, `address` or `project`).
+ *
+ * Every path holds a `/` and every address an `@`, so a text without one skips that step: the path pattern takes time
+ * in the square of the longest run without whitespace, and one long word would hold up a retro for seconds.
  */
 export function removePrivateDetail(
   text: string,
   projectNames: readonly string[],
 ): string {
-  let pieces = replaceInText([textPiece(text)], WHOLE_PATH, pathMarker);
-  pieces = replaceInText(pieces, EVERY_EMAIL, () => [
-    markerPiece("[email address]"),
-  ]);
+  let pieces: Piece[] = [textPiece(text)];
+  if (text.includes("/")) {
+    pieces = replaceInText(pieces, WHOLE_PATH, pathMarker);
+  }
+  if (text.includes("@")) {
+    pieces = replaceInText(pieces, EVERY_EMAIL, () => [
+      markerPiece("[email address]"),
+    ]);
+  }
   // The longest name first, so a name inside a longer one never takes part of it.
   const names = words(projectNames).sort((a, b) => b.length - a.length);
   if (names.length > 0) {
@@ -140,4 +149,49 @@ export function removePrivateDetail(
     pieces = replaceInText(pieces, project, () => [markerPiece("[project]")]);
   }
   return pieces.map((p) => p.text).join("");
+}
+
+export const isObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** `value` with every string in it, however deep, passed through `removePrivateDetail()`. */
+export function withoutPrivateDetail(
+  value: unknown,
+  projectNames: readonly string[],
+): unknown {
+  if (typeof value === "string") {
+    return removePrivateDetail(value, projectNames);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => withoutPrivateDetail(item, projectNames));
+  }
+  if (isObject(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([name, item]) => [
+        name,
+        withoutPrivateDetail(item, projectNames),
+      ]),
+    );
+  }
+  return value;
+}
+
+/**
+ * The data of an event of the factory's with the private detail in its text replaced (ADR 0015): in every text, however
+ * deep, but for the fields `safe` names, which the catalogue gives for the event's type, so a field the catalogue does
+ * not know is filtered too. When the data is not a JSON object it has no fields, and every string in it is filtered.
+ * The retro gives no project names, so names stay; the export gives every other project's (ADR 0016).
+ */
+export function filterText(
+  data: unknown,
+  safe: readonly string[],
+  projectNames: readonly string[],
+): unknown {
+  if (!isObject(data)) return withoutPrivateDetail(data, projectNames);
+  return Object.fromEntries(
+    Object.entries(data).map(([name, value]) => [
+      name,
+      safe.includes(name) ? value : withoutPrivateDetail(value, projectNames),
+    ]),
+  );
 }

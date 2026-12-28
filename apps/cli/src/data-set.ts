@@ -1,4 +1,4 @@
-// A published data set (ADR 0008), as `flight export` writes it, read into an in-memory log for `flight prepare`
+// A published data set (ADR 0008, ADR 0016), as `flight export` writes it, read into an in-memory log for `flight prepare`
 // (ADR 0010): every line checked against the published format, nothing written to disk.
 
 import { createHash } from "node:crypto";
@@ -15,8 +15,8 @@ import {
 import { DataSetEvent, eventsTable } from "./seed.ts";
 import { wrapLog, type OpenLog } from "./sqlite-log.ts";
 
-/** One line of the published data set: the synthetic set's event, of Flight Recorder only, with its pull request. */
-export const PublishedEvent = z.strictObject({
+/** An event of orc's: the synthetic set's event, of Flight Recorder only, with its pull request. */
+const OrcEvent = z.strictObject({
   ...DataSetEvent.shape,
   project: z.literal(PUBLISHED_PROJECT),
   pull_request: z
@@ -24,6 +24,17 @@ export const PublishedEvent = z.strictObject({
     .startsWith(`https://github.com/${FLIGHT_RECORDER_REPO}/pull/`)
     .nullable(),
 });
+
+/** An event of the factory's, whose delivery is an outcome's name and whose source is what recorded it. */
+const FactoryEvent = z.strictObject({
+  ...OrcEvent.shape,
+  type: z.string().regex(/^factory\.[a-z_]+\.[a-z_]+\.v\d+$/),
+  delivery: z.string().nullable(),
+  source: z.string(),
+});
+
+/** One line of the published data set, in the form of the log it was exported from. */
+export const PublishedEvent = z.union([OrcEvent, FactoryEvent]);
 
 export type PublishedEvent = z.infer<typeof PublishedEvent>;
 

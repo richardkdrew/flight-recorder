@@ -1,7 +1,7 @@
 // Outcome 002, criterion 1: with no --log, `flight ask`, `flight retro` and `flight propose` read
 // `$XDG_STATE_HOME/factory/events.db`, or `~/.local/state/factory/events.db` when that is not set (or is empty),
 // and their usage text says so.
-// Criterion 5, for the default log: `flight export` still reads orc's log, `$XDG_STATE_HOME/orc/events.db`.
+// `flight export` read orc's log by default until outcome 003, whose 003.1 tests now check its default log.
 //
 // Every run has both logs in place, holding different events, so reading the wrong one shows. Both hold orc's
 // events, since this criterion is about where the log is, not what is counted in it.
@@ -9,15 +9,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import type { Event } from "./fixtures/events.ts";
 import { E9, EVENTS } from "./fixtures/events.ts";
-import { EXPORT_EVENTS } from "./fixtures/export.ts";
 import { GOOD, PROPOSE_EVENTS, RETRO_REPLY, proposalReply } from "./fixtures/propose.ts";
 import { answer, notEnoughData, toolUse } from "./fixtures/replies.ts";
 import { RANGE, RANGE_EVENTS, heading, onlyDeliveries } from "./fixtures/retro.ts";
-import { exported, exportEnv, flightExport, showE } from "./export-support.ts";
+import { exportEnv } from "./export-support.ts";
 import { hasProposal, propose, showP } from "./propose-support.ts";
 import { changeHeadings, retro } from "./retro-support.ts";
 import { API_KEY, flight, lines, makeLog, show, tempDir, toolResultTexts, type Run } from "./support.ts";
@@ -101,31 +100,6 @@ for (const how of STATES) {
       assert.equal(existsSync(factoryLog), false, `a file was created at ${factoryLog}`);
     });
   }
-
-  test(`002.5 flight export with no --log and ${how.name} still reads orc's log, not the factory's`, async () => {
-    const { dir, env, factoryLog, orcLog } = place(how);
-    makeLog(orcLog, EXPORT_EVENTS);
-    makeLog(factoryLog, OTHER_EVENTS);
-    const byDefault = join(dir, "default.jsonl");
-    const byName = join(dir, "named.jsonl");
-    const run = await flightExport(["export", byDefault], { env });
-    assert.equal(run.code, 0, showE(run));
-    const named = await flightExport(["export", byName, "--log", orcLog], { env });
-    assert.equal(named.code, 0, showE(named));
-    assert.ok(exported(byName, named).length > 0, "the export is empty");
-    assert.equal(exported(byDefault, run), exported(byName, named), `it should write what --log ${orcLog} writes`);
-  });
-
-  test(`002.5 flight export with no --log, ${how.name} and no orc log exits 1 naming orc's path, though the factory's log is there`, async () => {
-    const { dir, env, factoryLog, orcLog } = place(how);
-    makeLog(factoryLog, EXPORT_EVENTS);
-    const out = join(dir, "events.jsonl");
-    const run = await flightExport(["export", out], { env });
-    assert.equal(run.code, 1, showE(run));
-    assert.ok(run.stderr.includes(`no event log at ${orcLog}`), `stderr should say "no event log at ${orcLog}"\n${showE(run)}`);
-    assert.equal(existsSync(out), false, `it wrote ${out}`);
-    assert.equal(existsSync(dirname(orcLog)), false, `it made ${dirname(orcLog)}`);
-  });
 }
 
 const FACTORY_PATHS = ["$XDG_STATE_HOME/factory/events.db", "~/.local/state/factory/events.db"];
@@ -160,10 +134,3 @@ for (const argv of [["ask"], ["retro", "extra"], ["propose", "extra"]]) {
     assertNamesTheFactorysLog(run.stderr, run);
   });
 }
-
-test("002.1 the usage text's entry for export says it reads orc's log, $XDG_STATE_HOME/orc/events.db", async () => {
-  const run = await flight(["export", "--help"], { env: exportEnv(tempDir()) });
-  assert.equal(run.code, 0, show(run));
-  const entry = usageEntry(run.stdout, "export");
-  assert.ok(entry.includes("$XDG_STATE_HOME/orc/events.db"), `export's entry does not hold $XDG_STATE_HOME/orc/events.db:\n${entry}`);
-});

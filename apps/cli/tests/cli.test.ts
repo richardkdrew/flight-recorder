@@ -58,16 +58,16 @@ describe("usage", () => {
 
 describe("the default log", () => {
   test.each([
-    ["ask", "factory", ["ask", "a question"]],
-    ["retro", "factory", ["retro"]],
-    ["propose", "factory", ["propose"]],
-    ["export", "orc", ["export", "events.jsonl"]],
-  ])("flight %s reads the log of %s", async (_command, folder, argv) => {
+    ["ask", ["ask", "a question"]],
+    ["retro", ["retro"]],
+    ["propose", ["propose"]],
+    ["export", ["export", "events.jsonl"]],
+  ])("flight %s reads the factory's", async (_command, argv) => {
     const state = join(tempDir(), "state");
     const run = await flight(argv, [], { env: { XDG_STATE_HOME: state } });
     expect(run.code).toBe(1);
     expect(run.stderr).toBe(
-      `flight: no event log at ${join(state, folder, "events.db")}\n`,
+      `flight: no event log at ${join(state, "factory", "events.db")}\n`,
     );
   });
 });

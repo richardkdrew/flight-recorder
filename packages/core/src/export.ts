@@ -1,13 +1,19 @@
-// The curated export (ADR 0008): Flight Recorder's own events from the log, in the format of
-// `data/synthetic/events.jsonl`, with the project as its name, private detail in friction notes replaced by
-// markers, and each event linked to its pull request. The core selects, filters and links; the CLI reads the
-// pull requests through `gh` and writes the file.
+// The curated export (ADR 0008, ADR 0016): Flight Recorder's own events from the log, in the format of
+// `data/synthetic/events.jsonl`, with the project as its name, private detail in their text replaced by markers, and
+// each event linked to its pull request. The log chooses the catalogue: the factory's names each task's pull request,
+// and the retro's filter reads every event; orc's needs the CLI to list them through `gh`, and only its friction notes
+// are filtered. The core selects, filters and links, and the CLI writes the file.
 
 import * as z from "zod";
 
+import {
+  chooseCatalogue,
+  type Catalogue,
+  type FactoryCatalogue,
+} from "./catalogue.ts";
 import { projectMatches, type LogReader } from "./log.ts";
 import { FRICTION_NOTED } from "./orc-catalogue.ts";
-import { removePrivateDetail } from "./private-detail.ts";
+import { filterText, isObject, removePrivateDetail } from "./private-detail.ts";
 import { logProjectNames } from "./propose.ts";
 import type { Result } from "./result.ts";
 import { sortKeys } from "./sort-keys.ts";
@@ -31,10 +37,12 @@ export interface Exported {
   readonly events: number;
   /** Distinct deliveries among the exported events. */
   readonly deliveries: number;
-  /** Friction notes exported. */
-  readonly notes: number;
-  /** Friction notes whose text the filter changed. */
-  readonly notesChanged: number;
+  /** What the filter read, orc's friction notes or every event of the factory's, and how many of them it changed. */
+  readonly filtered: {
+    readonly what: "friction notes" | "events";
+    readonly count: number;
+    readonly changed: number;
+  };
   /** Events whose `pull_request` is null. */
   readonly unlinked: number;
 }
@@ -44,11 +52,12 @@ export type ExportFailure<F> =
   | { readonly kind: "bad_data"; readonly id: string }
   | { readonly kind: "pull_requests"; readonly error: F };
 
-/** Every event of the published project, in the log's order. */
-const EXPORT_SQL = `
+/** Every event of the published project that the catalogue reads, in the log's order, its delivery as the log holds it. */
+const exportSql = ({ events }: Catalogue): string => `
 SELECT seq, id, time, julianday(time) AS jd, type, project, change, delivery, source, data
   FROM events
  WHERE ${projectMatches(1)}
+   AND seq IN (SELECT seq FROM ${events})
  ORDER BY seq`;
 
 const ExportRow = z.object({
@@ -65,6 +74,22 @@ const ExportRow = z.object({
 });
 
 type ExportRow = z.infer<typeof ExportRow>;
+
+/** An event to export, with its data parsed. */
+interface ExportEvent extends ExportRow {
+  readonly value: unknown;
+}
+
+/** How a log's events are published, which depends on whose log it is. */
+interface Publishing {
+  readonly what: Exported["filtered"]["what"];
+  /** Whether the filter reads the event. */
+  readonly isFiltered: (e: ExportEvent) => boolean;
+  /** The data of an event the filter reads, as it is published. */
+  readonly filter: (e: ExportEvent) => unknown;
+  /** The number of the event's pull request; null when it has none, or more than one. */
+  readonly pullRequestOf: (e: ExportEvent) => number | null;
+}
 
 const MS_PER_DAY = 86_400_000;
 
@@ -93,7 +118,7 @@ function pullRequestsByChange(
  * project (as the log holds it) whose latest event at or before it, by time then `seq`, is the latest; that
  * is the delivery of the latest event with one at or before it. Null when there is none.
  */
-function ownersOf(rows: readonly ExportRow[]): Map<string, string | null> {
+function ownersOf(rows: readonly ExportEvent[]): Map<string, string | null> {
   const owners = new Map<string, string | null>();
   const timed = rows
     .flatMap((r) =>
@@ -111,25 +136,84 @@ function ownersOf(rows: readonly ExportRow[]): Map<string, string | null> {
   return owners;
 }
 
-const NoteData = z.looseObject({ note: z.string() });
+/** orc's log: its friction notes are filtered, and an event's pull request is its change's, by the branch's name. */
+function orcPublishing(
+  events: readonly ExportEvent[],
+  projects: readonly string[],
+  pullRequests: readonly PullRequest[],
+): Publishing {
+  const byChange = pullRequestsByChange(pullRequests);
+  // Each delivery's change, from the first of its events that names one.
+  const changes = new Map<string, string>();
+  for (const e of events) {
+    if (e.delivery !== null && e.change !== null) {
+      if (!changes.has(e.delivery)) changes.set(e.delivery, e.change);
+    }
+  }
+  const owners = ownersOf(events);
+  return {
+    what: "friction notes",
+    isFiltered: (e) => e.type === FRICTION_NOTED,
+    filter: ({ value }) =>
+      isObject(value) && typeof value["note"] === "string"
+        ? { ...value, note: removePrivateDetail(value["note"], projects) }
+        : value,
+    pullRequestOf: (e) => {
+      const owner = owners.get(e.id) ?? null;
+      const change = owner === null ? undefined : changes.get(owner);
+      return change === undefined ? null : (byChange.get(change) ?? null);
+    },
+  };
+}
+
+/** The factory's log: every event passes the retro's filter, and names its task's pull request (ADR 0016). */
+function factoryPublishing(
+  events: readonly ExportEvent[],
+  projects: readonly string[],
+  catalogue: FactoryCatalogue,
+): Publishing {
+  // Each task's one pull request; null when its events name more than one, which cannot be told apart.
+  const byTask = new Map<string, number | null>();
+  for (const { change, type, value } of events) {
+    const number = catalogue.pullRequestOf(type, value);
+    if (change === null || number === null) continue;
+    const known = byTask.get(change);
+    byTask.set(change, known === undefined || known === number ? number : null);
+  }
+  return {
+    what: "events",
+    isFiltered: () => true,
+    filter: ({ type, value }) => {
+      const filtered = filterText(value, catalogue.safeFields(type), projects);
+      if (!isObject(filtered)) return filtered;
+      const left = catalogue.neverPublished(type);
+      return Object.fromEntries(
+        Object.entries(filtered).filter(([name]) => !left.includes(name)),
+      );
+    },
+    pullRequestOf: ({ change }) =>
+      change === null ? null : (byTask.get(change) ?? null),
+  };
+}
 
 /**
  * The published data set's lines. The log is read first, so `pullRequests` (the CLI's `gh pr list`) is called
- * only when it holds an event of Flight Recorder whose data all parse.
+ * only for a log of orc's, and only when it holds an event of Flight Recorder whose data all parse.
  */
 export async function exportEvents<F>(
   log: LogReader,
   pullRequests: () => Promise<Result<readonly PullRequest[], F>>,
 ): Promise<Result<Exported, ExportFailure<F>>> {
-  const rows = (await log.all(EXPORT_SQL, [PUBLISHED_PROJECT])).map((r) =>
-    ExportRow.parse(r),
+  const catalogue = await chooseCatalogue(log);
+  const rows = (await log.all(exportSql(catalogue), [PUBLISHED_PROJECT])).map(
+    (r) => ExportRow.parse(r),
   );
   if (rows.length === 0) return { ok: false, error: { kind: "empty" } };
 
-  const data = new Map<string, unknown>();
+  const events: ExportEvent[] = [];
   for (const row of rows) {
     try {
-      data.set(row.id, JSON.parse(row.data));
+      events.push({ ...row, value: JSON.parse(row.data) });
     } catch {
       return { ok: false, error: { kind: "bad_data", id: row.id } };
     }
@@ -140,63 +224,57 @@ export async function exportEvents<F>(
     (n) => n !== PUBLISHED_PROJECT,
   );
 
+  if (catalogue.kind === "factory") {
+    return {
+      ok: true,
+      value: publish(events, factoryPublishing(events, projects, catalogue)),
+    };
+  }
   const listed = await pullRequests();
   if (!listed.ok) {
     return { ok: false, error: { kind: "pull_requests", error: listed.error } };
   }
-  const byChange = pullRequestsByChange(listed.value);
+  return {
+    ok: true,
+    value: publish(events, orcPublishing(events, projects, listed.value)),
+  };
+}
 
-  // Each delivery's change, from the first of its events that names one.
-  const changes = new Map<string, string>();
-  for (const row of rows) {
-    if (row.delivery !== null && row.change !== null) {
-      if (!changes.has(row.delivery)) changes.set(row.delivery, row.change);
-    }
-  }
-  const owners = ownersOf(rows);
-
-  let notes = 0;
-  let notesChanged = 0;
+function publish(
+  events: readonly ExportEvent[],
+  { what, isFiltered, filter, pullRequestOf }: Publishing,
+): Exported {
+  let count = 0;
+  let changed = 0;
   let unlinked = 0;
-  const lines = rows.map((row) => {
-    let value = data.get(row.id);
-    if (row.type === FRICTION_NOTED) {
-      notes += 1;
-      const parsed = NoteData.safeParse(value);
-      if (parsed.success) {
-        const note = removePrivateDetail(parsed.data.note, projects);
-        if (note !== parsed.data.note) notesChanged += 1;
-        value = { ...parsed.data, note };
-      }
+  const lines = events.map((e) => {
+    let data = e.value;
+    if (isFiltered(e)) {
+      data = filter(e);
+      count += 1;
+      if (JSON.stringify(data) !== JSON.stringify(e.value)) changed += 1;
     }
-    const owner = owners.get(row.id) ?? null;
-    const change = owner === null ? undefined : changes.get(owner);
-    const number = change === undefined ? null : (byChange.get(change) ?? null);
+    const number = pullRequestOf(e);
     if (number === null) unlinked += 1;
     return JSON.stringify(
       sortKeys({
-        change: row.change,
-        data: value,
-        delivery: row.delivery,
-        id: row.id,
+        change: e.change,
+        data,
+        delivery: e.delivery,
+        id: e.id,
         project: PUBLISHED_PROJECT,
         pull_request: number === null ? null : pullRequestUrl(number),
-        source: row.source,
-        time: row.time,
-        type: row.type,
+        source: e.source,
+        time: e.time,
+        type: e.type,
       }),
     );
   });
-
   return {
-    ok: true,
-    value: {
-      lines,
-      events: rows.length,
-      deliveries: new Set(rows.flatMap((r) => r.delivery ?? [])).size,
-      notes,
-      notesChanged,
-      unlinked,
-    },
+    lines,
+    events: events.length,
+    deliveries: new Set(events.flatMap((e) => e.delivery ?? [])).size,
+    filtered: { what, count, changed },
+    unlinked,
   };
 }

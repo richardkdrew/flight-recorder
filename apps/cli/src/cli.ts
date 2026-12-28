@@ -126,9 +126,9 @@ const USAGE = `usage: flight ask "<question>" [--log <file>]
            ${FACTORY_REPO}, or on ${ORC_REPO}
            for a log of orc's
   seed     writes the synthetic data set into a new log at <file>
-  export   writes ${PUBLISHED_PROJECT}'s own events from orc's log to <file>, private detail removed and each
-           linked to its pull request on ${FLIGHT_RECORDER_REPO}; it never commits the file;
-           by default it reads $XDG_STATE_HOME/orc/events.db, or ~/.local/state/orc/events.db
+  export   writes ${PUBLISHED_PROJECT}'s own events to <file>, private detail removed and each linked to its
+           pull request on ${FLIGHT_RECORDER_REPO}, from the factory's log, the same
+           one ask reads, or from a log of orc's given with --log; it never commits the file
   prepare  answers the site's suggested questions and runs the retro over a published data set, as
            export writes it, and writes them to <file> as JSON; it never publishes the file
 `;
@@ -750,14 +750,14 @@ type PullRequestsFailure =
   | { readonly kind: "cancelled" }
   | { readonly kind: "failed"; readonly why: string };
 
-/** `flight export <file>`: writes Flight Recorder's own events to `file` (ADR 0008), and never commits it. */
+/** `flight export <file>`: writes Flight Recorder's own events to `file` (ADR 0008, ADR 0016), and never commits it. */
 async function exportCommand(
   file: string,
   log: string | undefined,
   deps: CliDeps,
 ): Promise<number> {
   const config = loadConfig(deps.env);
-  const logPath = log ?? config.orcLogPath;
+  const logPath = log ?? config.factoryLogPath;
   const isLog = isLogFile(file, logPath);
   if (!isLog.ok) return checkFailed(isLog.error, deps);
   if (isLog.value) {
@@ -801,6 +801,7 @@ async function exportCommand(
     }
   }
   const exported = result.value;
+  const { filtered } = exported;
   const written = replaceFile(
     file,
     `${exported.lines.join("\n")}\n`,
@@ -814,7 +815,7 @@ async function exportCommand(
   }
   const lines = [
     `wrote ${String(exported.events)} events from ${String(exported.deliveries)} deliveries of ${PUBLISHED_PROJECT} to ${clean(file)}`,
-    `removed private detail from ${String(exported.notesChanged)} of ${String(exported.notes)} friction notes`,
+    `removed private detail from ${String(filtered.changed)} of ${String(filtered.count)} ${filtered.what}`,
     ...(exported.unlinked > 0
       ? [`no pull request for ${String(exported.unlinked)} events`]
       : []),
@@ -876,7 +877,9 @@ async function prepareCommand(
         log: dataSet.log.reader,
         model: anthropicRunner(config.apiKey, deps.fetch),
         askPrompt: readFileSync(ASK_PROMPT_URL, "utf8"),
+        askFactoryPrompt: readFileSync(ASK_FACTORY_PROMPT_URL, "utf8"),
         retroPrompt: readFileSync(RETRO_PROMPT_URL, "utf8"),
+        retroFactoryPrompt: readFileSync(RETRO_FACTORY_PROMPT_URL, "utf8"),
         clock,
         signal: deps.signal,
         limits: deps.limits,

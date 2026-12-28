@@ -98,10 +98,14 @@ export type Decider = "owner" | "chief";
 export interface FactoryCatalogue extends CommonCatalogue {
   readonly kind: "factory";
   /**
-   * The fields of a type's data whose text is safe, since the factory fixes its values or its form: a retro filters
-   * the text of every other field (ADR 0015).
+   * The fields of a type's data whose text is safe, since the factory fixes its values or its form: a retro and the
+   * export filter the text of every other field (ADR 0015, ADR 0016).
    */
   readonly safeFields: (type: string) => readonly string[];
+  /** The fields of a type's data that the export leaves out (ADR 0016). */
+  readonly neverPublished: (type: string) => readonly string[];
+  /** The number of the pull request that an event of `type` names for its task; null when it names none. */
+  readonly pullRequestOf: (type: string, data: unknown) => number | null;
   readonly isReview: (e: LogEvent) => boolean;
   readonly isSentBackReview: (e: LogEvent) => boolean;
   readonly isPassedReview: (e: LogEvent) => boolean;

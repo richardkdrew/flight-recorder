@@ -141,6 +141,24 @@ describe("reading a published data set", () => {
     expect(parseLine(JSON.stringify(withoutPr))).toBeNull();
   });
 
+  test("a line of the factory's has its own type, delivery and source, and one of orc's keeps orc's", () => {
+    const factorys = {
+      ...LINES[0],
+      type: "factory.outcome.status_changed.v1",
+      delivery: "001-x",
+      source: "/factory",
+    };
+    expect(parseLine(JSON.stringify(factorys))?.delivery).toBe("001-x");
+    for (const wrong of [
+      { type: "orc.owner.decided.v1" },
+      { type: "factory.no-version" },
+      { project: "tide-tables" },
+      { seq: 1 },
+    ]) {
+      expect(parseLine(JSON.stringify({ ...factorys, ...wrong }))).toBeNull();
+    }
+  });
+
   test("it loads the events in file order into a read-only log, without pull_request, with the bytes' hash", async () => {
     const text = jsonl(LINES);
     const opened = openDataSet(writeDataSet(text));
